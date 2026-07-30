@@ -103,6 +103,13 @@ def _ensure_columns(cur, verbose):
             "action": "VARCHAR(200)",
             "time": "DATETIME DEFAULT CURRENT_TIMESTAMP",
         },
+        "blocked_websites": {
+            "id": "INT AUTO_INCREMENT PRIMARY KEY",
+            "pc_name": "VARCHAR(100) NOT NULL DEFAULT 'ALL'",
+            "domain": "VARCHAR(255) NOT NULL",
+            "is_blocked": "TINYINT(1) DEFAULT 1",
+            "updated_at": "DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP",
+        },
     }
 
     for table, columns in specs.items():
@@ -130,6 +137,15 @@ def _ensure_indexes(cur, verbose):
         cur.execute("ALTER TABLE clients ADD UNIQUE KEY uq_pc (pc_name)")
         if verbose:
             print("  OK  clients.pc_name unique index")
+
+    if not _index_exists(cur, "blocked_websites", "uq_pc_domain"):
+        try:
+            cur.execute("ALTER TABLE blocked_websites ADD UNIQUE KEY uq_pc_domain (pc_name, domain)")
+            if verbose:
+                print("  OK  blocked_websites.uq_pc_domain unique index")
+        except Exception:
+            pass
+
 
 
 def ensure_schema(verbose=False):
@@ -199,8 +215,21 @@ def ensure_schema(verbose=False):
             )
             """
         )
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS blocked_websites (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                pc_name VARCHAR(100) NOT NULL DEFAULT 'ALL',
+                domain VARCHAR(255) NOT NULL,
+                is_blocked TINYINT(1) DEFAULT 1,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_pc_domain (pc_name, domain)
+            )
+            """
+        )
 
         _ensure_columns(cur, verbose)
+
         _ensure_indexes(cur, verbose)
         con.commit()
         cur.close()

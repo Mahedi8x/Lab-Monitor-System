@@ -1,16 +1,11 @@
 """
-Network engine and database access for the admin server.
-
-The GUI runs on the main thread. Socket accept/read work runs in daemon
-threads, and all UI updates are sent through the callback registered by
-server_app.py.
+==============================================================
+  CENTRALIZED COMPUTER LAB MONITORING SYSTEM — SERVER BACKEND
+  File: server/server_backend.py
+==============================================================
+Network engine, database manager, and browser blocker logic for Admin Server.
 """
-# পাইথন সকেট প্রোগ্রামিং (TCP/IP Sockets)
-#২. মাল্টি-থ্রেডিং (Python Threading)
- #আপনার ল্যাবে যদি ২০টি পিসি থাকে, তবে সার্ভারকে একসাথে ২০টি পিসির তথ্য রিসিভ করতে হয়।
- #মাই-এসকিউএল ডাটাবেস (MySQL)
-#৫. থ্রেড-সেফ সিগন্যালিং (PyQt6 Signals)
-#ব্যাকএন্ড থেকে ফ্রন্টএন্ডে (ড্যাশবোর্ড) মেসেজ পাঠানোর জন্য এটি একটি বিশেষ টেকনিক।
+
 import json
 import os
 import socket
@@ -22,21 +17,47 @@ import mysql.connector
 from mysql.connector import Error
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import *  # noqa: F403
+from config import (
+    DB_CONFIG,
+    DEFAULT_BLOCKED_SITES,
+    MSG_ACK,
+    MSG_BLOCK_ALL_BROWSERS,
+    MSG_BLOCK_WEBSITE,
+    MSG_CLIENT_MSG,
+    MSG_DISCONNECT,
+    MSG_PING,
+    MSG_PONG,
+    MSG_REGISTER,
+    MSG_SERVER_MSG,
+    MSG_SHUTDOWN,
+    MSG_STATUS,
+    MSG_SYNC_BLOCKLIST,
+    MSG_UNBLOCK_ALL_BROWSERS,
+    MSG_UNBLOCK_WEBSITE,
+    MSG_USB_DETECTED,
+    REMOTE_SHUTDOWN_DELAY_SECONDS,
+    SERVER_HOST,
+    SERVER_PORT,
+)
 from database.schema import ensure_schema
 
 
+# ══════════════════════════════════════════════════════════════
+# 1. DATABASE MANAGER
+# ══════════════════════════════════════════════════════════════
+
 class DatabaseManager:
-    """Small database helper used by the server GUI and networking layer."""
+    """Manages MySQL database operations for clients, logs, messages, and blocked websites."""
 
     def __init__(self):
         ensure_schema(verbose=False)
 
     def _conn(self):
-        return mysql.connector.connect(**DB_CONFIG)  # noqa: F405
+        return mysql.connector.connect(**DB_CONFIG)
 
+    # ── Client PC Records ─────────────────────────────────────
     def upsert_client(self, pc_name, ip, cpu, ram, os_info):
-        """Insert a new client or refresh the existing row."""
+        """Insert a new client or update existing client status."""
         try:
             c = self._conn()
             cur = c.cursor()
@@ -58,9 +79,10 @@ class DatabaseManager:
             cur.close()
             c.close()
         except Error as e:
-            print(f"[DB] upsert_client: {e}")
+            print(f"[DB Error] upsert_client: {e}")
 
     def set_offline(self, pc_name):
+        """Mark client status as offline."""
         try:
             c = self._conn()
             cur = c.cursor()
@@ -72,9 +94,10 @@ class DatabaseManager:
             cur.close()
             c.close()
         except Error as e:
-            print(f"[DB] set_offline: {e}")
+            print(f"[DB Error] set_offline: {e}")
 
     def all_clients(self):
+        """Fetch all recorded clients."""
         try:
             c = self._conn()
             cur = c.cursor(dictionary=True)
@@ -97,10 +120,12 @@ class DatabaseManager:
             c.close()
             return rows
         except Error as e:
-            print(f"[DB] all_clients: {e}")
+            print(f"[DB Error] all_clients: {e}")
             return []
 
+    # ── Messages & Activity Logs ──────────────────────────────
     def save_msg(self, sender, receiver, text):
+        """Save chat/broadcast message."""
         try:
             c = self._conn()
             cur = c.cursor()
@@ -112,25 +137,24 @@ class DatabaseManager:
             cur.close()
             c.close()
         except Error as e:
-            print(f"[DB] save_msg: {e}")
+            print(f"[DB Error] save_msg: {e}")
 
     def all_messages(self, limit=100):
+        """Fetch recent message history."""
         try:
             c = self._conn()
             cur = c.cursor(dictionary=True)
-            cur.execute(
-                "SELECT * FROM messages ORDER BY time DESC LIMIT %s",
-                (int(limit),),
-            )
+            cur.execute("SELECT * FROM messages ORDER BY time DESC LIMIT %s", (int(limit),))
             rows = cur.fetchall()
             cur.close()
             c.close()
             return rows
         except Error as e:
-            print(f"[DB] all_messages: {e}")
+            print(f"[DB Error] all_messages: {e}")
             return []
 
     def log(self, pc_name, action):
+        """Save system event log."""
         try:
             c = self._conn()
             cur = c.cursor()
@@ -142,14 +166,29 @@ class DatabaseManager:
             cur.close()
             c.close()
         except Error as e:
-            print(f"[DB] log: {e}")
+            print(f"[DB Error] log: {e}")
 
     def all_logs(self, limit=200):
+        """Fetch recent activity logs."""
+        try:
+            c = self._conn()
+            cur = c.cursor(dictionary=True)
+            cur.execute("SELECT * FROM activity_logs ORDER BY time DESC LIMIT %s", (int(limit),))
+            rows = cur.fetchall()
+            cur.close()
+            c.close()
+            return rows
+        except Error as e:
+            print(f"[DB Error] all_logs: {e}")
+            return []
+
+    def all_usb_logs(self, limit=200):
+        """Fetch USB drive detection event logs."""
         try:
             c = self._conn()
             cur = c.cursor(dictionary=True)
             cur.execute(
-                "SELECT * FROM activity_logs ORDER BY time DESC LIMIT %s",
+                "SELECT * FROM activity_logs WHERE action LIKE 'USB Detected%' ORDER BY time DESC LIMIT %s",
                 (int(limit),),
             )
             rows = cur.fetchall()
@@ -157,17 +196,169 @@ class DatabaseManager:
             c.close()
             return rows
         except Error as e:
-            print(f"[DB] all_logs: {e}")
+            print(f"[DB Error] all_usb_logs: {e}")
             return []
 
 
+    # ── Browser Blocker Domain Records ────────────────────────
+    def save_blocked_domain(self, pc_name, domain, is_blocked):
+        """Save or update domain blocking state for PC or 'ALL'."""
+        try:
+            c = self._conn()
+            cur = c.cursor()
+            cur.execute(
+                """
+                INSERT INTO blocked_websites (pc_name, domain, is_blocked, updated_at)
+                VALUES (%s, %s, %s, NOW())
+                ON DUPLICATE KEY UPDATE
+                  is_blocked = VALUES(is_blocked),
+                  updated_at = NOW()
+                """,
+                (pc_name, domain.lower().strip(), 1 if is_blocked else 0),
+            )
+            c.commit()
+            cur.close()
+            c.close()
+        except Error as e:
+            print(f"[DB Error] save_blocked_domain: {e}")
+
+    def get_blocked_domains(self, pc_name="ALL"):
+        """Get active domain blocklist map for specific target PC or ALL."""
+        try:
+            c = self._conn()
+            cur = c.cursor(dictionary=True)
+            cur.execute(
+                """
+                SELECT domain, is_blocked, pc_name
+                FROM blocked_websites
+                WHERE pc_name = %s OR pc_name = 'ALL'
+                ORDER BY domain ASC
+                """,
+                (pc_name,),
+            )
+            rows = cur.fetchall()
+            cur.close()
+            c.close()
+
+            blocked_map = {}
+            for r in rows:
+                dom = r["domain"].lower().strip()
+                if dom not in blocked_map or r["pc_name"] == pc_name:
+                    blocked_map[dom] = bool(r["is_blocked"])
+            return blocked_map
+        except Error as e:
+            print(f"[DB Error] get_blocked_domains: {e}")
+            return {}
+
+    def get_all_browser_rules(self):
+        """Fetch all browser block rules from database."""
+        try:
+            c = self._conn()
+            cur = c.cursor(dictionary=True)
+            cur.execute("SELECT * FROM blocked_websites ORDER BY pc_name, domain")
+            rows = cur.fetchall()
+            cur.close()
+            c.close()
+            return rows
+        except Error as e:
+            print(f"[DB Error] get_all_browser_rules: {e}")
+            return []
+
+
+# ══════════════════════════════════════════════════════════════
+# 2. BROWSER BLOCKER BACKEND SERVICE
+# ══════════════════════════════════════════════════════════════
+
+class BrowserBlockerBackend:
+    """Backend engine for Website & AI blocking commands."""
+
+    def __init__(self, db_manager, network_server):
+        self.db = db_manager
+        self.server = network_server
+        self._seed_default_sites()
+
+    def _seed_default_sites(self):
+        """Seed default websites into database if rules table is empty."""
+        rules = self.db.get_all_browser_rules()
+        if not rules:
+            for site in DEFAULT_BLOCKED_SITES:
+                self.db.save_blocked_domain(pc_name="ALL", domain=site, is_blocked=False)
+
+    def set_domain_block_state(self, pc_name, domain, is_blocked):
+        """Block or unblock a single domain for target PC or ALL PCs."""
+        domain = domain.lower().strip()
+        if not domain:
+            return False
+
+        self.db.save_blocked_domain(pc_name, domain, is_blocked)
+        action_str = "BLOCK" if is_blocked else "UNBLOCK"
+        self.db.log(pc_name, f"Website {action_str}: {domain}")
+
+        msg_type = MSG_BLOCK_WEBSITE if is_blocked else MSG_UNBLOCK_WEBSITE
+        payload = {"type": msg_type, "domain": domain, "target": pc_name}
+
+        if pc_name == "ALL":
+            self.server.broadcast(payload)
+        else:
+            self.server.send_to_client(pc_name, payload)
+
+        return True
+
+    def block_all_domains(self, pc_name, domain_list):
+        """Block all domains in list for target PC or ALL."""
+        for dom in domain_list:
+            self.set_domain_block_state(pc_name, dom, is_blocked=True)
+
+    def unblock_all_domains(self, pc_name, domain_list):
+        """Unblock all domains in list for target PC or ALL."""
+        for dom in domain_list:
+            self.set_domain_block_state(pc_name, dom, is_blocked=False)
+
+    def set_full_browser_block(self, pc_name, is_blocked):
+        """Block or unblock ALL browser internet access (Chrome, Edge, Firefox) for target PC or ALL PCs."""
+        self.db.save_blocked_domain(pc_name, "__FULL_BROWSER__", is_blocked)
+        action_str = "FULL BROWSER BLOCK (NO INTERNET ACCESS)" if is_blocked else "FULL BROWSER UNBLOCK (INTERNET RESTORED)"
+        self.db.log(pc_name, f"Browser Security: {action_str}")
+
+        msg_type = MSG_BLOCK_ALL_BROWSERS if is_blocked else MSG_UNBLOCK_ALL_BROWSERS
+        payload = {"type": msg_type, "target": pc_name}
+
+        if pc_name == "ALL":
+            self.server.broadcast(payload)
+        else:
+            self.server.send_to_client(pc_name, payload)
+
+        return True
+
+    def sync_client_blocklist(self, pc_name):
+        """Send complete list of active blocked domains & full browser block state when client connects."""
+        blocked_map = self.db.get_blocked_domains(pc_name)
+        blocked_domains = [dom for dom, is_b in blocked_map.items() if is_b and dom != "__FULL_BROWSER__"]
+        full_browser_blocked = blocked_map.get("__FULL_BROWSER__", False)
+
+        payload = {
+            "type": MSG_SYNC_BLOCKLIST,
+            "blocked_domains": blocked_domains,
+            "full_browser_blocked": full_browser_blocked,
+        }
+        self.server.send_to_client(pc_name, payload)
+
+
+
+# ══════════════════════════════════════════════════════════════
+# 3. NETWORK SOCKET SERVER (LabServer)
+# ══════════════════════════════════════════════════════════════
+
 class LabServer:
-    def __init__(self):
-        self.db = DatabaseManager()
-        self.clients = {}  # pc_name -> {"socket", "ip", "cpu", "ram", "os", "last_seen"}
-        self.lock = threading.Lock()
+    """Multi-threaded TCP Socket Server for Lab PCs."""
+
+    def __init__(self, db_manager=None):
+        self.db = db_manager or DatabaseManager()
+        self.clients = {}  # pc_name -> socket
+        self.client_ips = {}  # pc_name -> ip
+        self._lock = threading.Lock()
+        self._server_sock = None
         self.running = False
-        self._sock = None
         self._cb = None
 
     def set_callback(self, fn):
@@ -177,232 +368,176 @@ class LabServer:
         if self._cb:
             self._cb(event, data or {})
 
-    def start(self):
+    def start(self, host=SERVER_HOST, port=SERVER_PORT):
         if self.running:
-            return True
-        try:
-            self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            self._sock.bind((SERVER_HOST, SERVER_PORT))  # noqa: F405
-            self._sock.listen(20)
-            self.running = True
-            threading.Thread(target=self._accept_loop, daemon=True).start()
-            print(f"[SERVER] Listening on port {SERVER_PORT}")  # noqa: F405
-            self.notify("started", {"port": SERVER_PORT})  # noqa: F405
-            return True
-        except Exception as e:
-            self.notify("error", {"msg": str(e)})
-            return False
+            return
+        self.running = True
+        threading.Thread(target=self._listen_loop, args=(host, port), daemon=True).start()
 
     def stop(self):
         self.running = False
-        try:
-            if self._sock:
-                self._sock.close()
-        except OSError:
-            pass
-
-        with self.lock:
-            clients = list(self.clients.items())
-            self.clients.clear()
-
-        for pc_name, info in clients:
-            conn = info.get("socket")
+        if self._server_sock:
             try:
-                if conn:
-                    conn.close()
+                self._server_sock.close()
             except OSError:
                 pass
-            self.db.set_offline(pc_name)
-            self.db.log(pc_name, "SERVER STOPPED")
+            self._server_sock = None
 
-    def send_all(self, text):
-        payload = {"type": MSG_SERVER_MSG, "from": "SERVER", "message": text}  # noqa: F405
-        self.db.save_msg("SERVER", "ALL", text)
-        count = 0
-        with self.lock:
-            clients = list(self.clients.items())
-        for name, info in clients:
-            if self._push(info.get("socket"), payload):
-                count += 1
-            else:
-                self._remove(name, info.get("socket"))
-        self.notify("msg_sent", {"to": "ALL", "text": text, "count": count})
+        with self._lock:
+            for sock in self.clients.values():
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+            self.clients.clear()
 
-    def send_one(self, pc_name, text):
-        with self.lock:
-            info = self.clients.get(pc_name)
-        if not info:
-            return False
+    def _listen_loop(self, host, port):
+        try:
+            self._server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            self._server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            self._server_sock.bind((host, port))
+            self._server_sock.listen(50)
+            self.notify("started", {"host": host, "port": port})
+        except Exception as e:
+            self.running = False
+            self.notify("error", {"msg": f"Failed to start server: {e}"})
+            return
 
-        ok = self._push(
-            info.get("socket"),
-            {"type": MSG_SERVER_MSG, "from": "SERVER", "message": text},  # noqa: F405
-        )
-        if ok:
-            self.db.save_msg("SERVER", pc_name, text)
-        else:
-            self._remove(pc_name, info.get("socket"))
-        return ok
-
-    def send_shutdown(self, pc_name):
-        """Send a real shutdown command to one connected client PC."""
-        with self.lock:
-            info = self.clients.get(pc_name)
-        if not info:
-            return False
-
-        ok = self._push(
-            info.get("socket"),
-            {
-                "type": MSG_SHUTDOWN,  # noqa: F405
-                "from": "SERVER",
-                "delay": REMOTE_SHUTDOWN_DELAY_SECONDS,  # noqa: F405
-            },
-        )
-        if ok:
-            self.db.log(pc_name, "SHUTDOWN COMMAND SENT")
-            self.notify("shutdown_sent", {"pc_name": pc_name})
-        else:
-            self._remove(pc_name, info.get("socket"))
-        return ok
-
-    def connected_names(self):
-        with self.lock:
-            return list(self.clients.keys())
-
-    def _accept_loop(self):
         while self.running:
             try:
-                conn, addr = self._sock.accept()
-                threading.Thread(target=self._handle, args=(conn, addr[0]), daemon=True).start()
+                sock, addr = self._server_sock.accept()
+                threading.Thread(target=self._client_handler, args=(sock, addr), daemon=True).start()
             except OSError:
                 break
             except Exception as e:
-                print(f"[SERVER] accept error: {e}")
+                print(f"[Socket Error] Accept failed: {e}")
+                break
 
-    def _handle(self, conn, ip):
+    def _client_handler(self, sock, addr):
         pc_name = None
+        ip = addr[0]
         buf = ""
+
         try:
             while self.running:
-                chunk = conn.recv(4096)
+                chunk = sock.recv(4096)
                 if not chunk:
                     break
                 buf += chunk.decode("utf-8", errors="replace")
+
                 while "\n" in buf:
                     line, buf = buf.split("\n", 1)
                     line = line.strip()
                     if not line:
                         continue
+
                     try:
                         msg = json.loads(line)
                     except json.JSONDecodeError:
                         continue
-                    if isinstance(msg, dict):
-                        pc_name = self._process(conn, ip, pc_name, msg)
-        except OSError:
-            pass
+
+                    if not isinstance(msg, dict):
+                        continue
+
+                    mtype = msg.get("type")
+                    c_name = msg.get("pc_name") or pc_name or f"PC-{ip}"
+
+                    if mtype == MSG_REGISTER:
+                        pc_name = c_name
+                        with self._lock:
+                            self.clients[pc_name] = sock
+                            self.client_ips[pc_name] = ip
+
+                        cpu = msg.get("cpu", 0)
+                        ram = msg.get("ram", 0)
+                        os_info = msg.get("os", "")
+                        self.db.upsert_client(pc_name, ip, cpu, ram, os_info)
+                        self.db.log(pc_name, f"Connected from {ip}")
+
+                        self._send(sock, {"type": MSG_ACK, "message": f"Welcome {pc_name}"})
+                        self.notify("connected", {"pc_name": pc_name, "ip": ip})
+
+                    elif mtype == MSG_STATUS:
+                        if pc_name:
+                            cpu = msg.get("cpu", 0)
+                            ram = msg.get("ram", 0)
+                            os_info = msg.get("os", "")
+                            self.db.upsert_client(pc_name, ip, cpu, ram, os_info)
+                            self.notify("status", {"pc_name": pc_name, "cpu": cpu, "ram": ram})
+
+                    elif mtype == MSG_CLIENT_MSG:
+                        text = msg.get("message", "")
+                        self.db.save_msg(sender=pc_name or ip, receiver="SERVER", text=text)
+                        self.notify("msg_in", {"from": pc_name, "message": text})
+
+                    elif mtype == MSG_USB_DETECTED:
+                        drive_letter = msg.get("drive") or "Unknown"
+                        log_action = f"USB Detected: Drive {drive_letter}"
+                        self.db.log(pc_name, log_action)
+                        self.notify("usb_detected", {"pc_name": pc_name, "drive": drive_letter, "action": log_action})
+
+                    elif mtype == MSG_DISCONNECT:
+                        break
+
+
         except Exception as e:
-            print(f"[SERVER] client handler error: {e}")
+            print(f"[Server Handler Error] ({pc_name}): {e}")
+
         finally:
-            self._remove(pc_name, conn)
+            if pc_name:
+                with self._lock:
+                    if self.clients.get(pc_name) is sock:
+                        del self.clients[pc_name]
+                        self.client_ips.pop(pc_name, None)
+                self.db.set_offline(pc_name)
+                self.db.log(pc_name, "Disconnected")
+                self.notify("disconnected", {"pc_name": pc_name})
 
-    def _process(self, conn, ip, pc_name, msg):
-        msg_type = msg.get("type", "")
+            try:
+                sock.close()
+            except OSError:
+                pass
 
-        if msg_type == MSG_REGISTER:  # noqa: F405
-            pc_name = msg.get("pc_name") or f"PC-{ip}"
-            cpu = msg.get("cpu", 0)
-            ram = msg.get("ram", 0)
-            os_info = msg.get("os", "")
+    def connected_names(self):
+        with self._lock:
+            return list(self.clients.keys())
 
-            with self.lock:
-                old = self.clients.get(pc_name)
-                self.clients[pc_name] = {
-                    "socket": conn,
-                    "ip": ip,
-                    "cpu": cpu,
-                    "ram": ram,
-                    "os": os_info,
-                    "last_seen": datetime.now(),
-                }
-            if old and old.get("socket") is not conn:
-                try:
-                    old["socket"].close()
-                except OSError:
-                    pass
+    def send_to_client(self, pc_name, data):
+        with self._lock:
+            sock = self.clients.get(pc_name)
+        if sock:
+            return self._send(sock, data)
+        return False
 
-            self.db.upsert_client(pc_name, ip, cpu, ram, os_info)
-            self.db.log(pc_name, "CONNECTED")
-            self._push(conn, {"type": MSG_ACK, "message": f"Welcome {pc_name}!"})  # noqa: F405
-            self.notify(
-                "connected",
-                {"pc_name": pc_name, "ip": ip, "cpu": cpu, "ram": ram, "os": os_info},
-            )
+    def broadcast(self, data):
+        with self._lock:
+            target_socks = list(self.clients.values())
 
-        elif msg_type == MSG_STATUS:  # noqa: F405
-            pc_name = pc_name or msg.get("pc_name")
-            if not pc_name:
-                return pc_name
+        success_count = 0
+        for sock in target_socks:
+            if self._send(sock, data):
+                success_count += 1
+        return success_count > 0
 
-            cpu = msg.get("cpu", 0)
-            ram = msg.get("ram", 0)
-            os_info = msg.get("os", "")
-            self.db.upsert_client(pc_name, ip, cpu, ram, os_info)
-            with self.lock:
-                if pc_name in self.clients and self.clients[pc_name].get("socket") is conn:
-                    self.clients[pc_name].update(
-                        {"cpu": cpu, "ram": ram, "os": os_info, "last_seen": datetime.now()}
-                    )
-            self.notify("status", {"pc_name": pc_name, "cpu": cpu, "ram": ram})
+    def send_all(self, text):
+        payload = {"type": MSG_SERVER_MSG, "from": "SERVER", "message": text}
+        ok = self.broadcast(payload)
+        if ok:
+            self.db.save_msg(sender="SERVER", receiver="ALL", text=text)
+            self.notify("msg_sent", {"text": text})
+        return ok
 
-        elif msg_type == MSG_CLIENT_MSG and pc_name:  # noqa: F405
-            text = msg.get("message", "")
-            self.db.save_msg(pc_name, "SERVER", text)
-            self.db.log(pc_name, f"MSG: {text[:60]}")
-            self.notify(
-                "msg_in",
-                {"from": pc_name, "text": text, "time": datetime.now().strftime("%H:%M:%S")},
-            )
+    def send_shutdown(self, pc_name, delay=REMOTE_SHUTDOWN_DELAY_SECONDS):
+        payload = {"type": MSG_SHUTDOWN, "delay": delay}
+        ok = self.send_to_client(pc_name, payload)
+        if ok:
+            self.db.log(pc_name, f"Remote shutdown requested ({delay}s delay)")
+            self.notify("shutdown_sent", {"pc_name": pc_name})
+        return ok
 
-        elif msg_type == MSG_DISCONNECT and pc_name:  # noqa: F405
-            self.db.log(pc_name, "DISCONNECT REQUESTED")
-
-        elif msg_type == MSG_PONG and pc_name:  # noqa: F405
-            with self.lock:
-                if pc_name in self.clients and self.clients[pc_name].get("socket") is conn:
-                    self.clients[pc_name]["last_seen"] = datetime.now()
-
-        return pc_name
-
-    def _push(self, conn, data):
-        if not conn:
-            return False
+    def _send(self, sock, data):
         try:
-            conn.sendall((json.dumps(data) + "\n").encode("utf-8"))
+            sock.sendall((json.dumps(data) + "\n").encode("utf-8"))
             return True
         except OSError:
             return False
-
-    def _remove(self, pc_name, conn):
-        try:
-            if conn:
-                conn.close()
-        except OSError:
-            pass
-
-        if not pc_name:
-            return
-
-        removed = False
-        with self.lock:
-            current = self.clients.get(pc_name)
-            if current and current.get("socket") is conn:
-                self.clients.pop(pc_name, None)
-                removed = True
-
-        if removed:
-            self.db.set_offline(pc_name)
-            self.db.log(pc_name, "DISCONNECTED")
-            self.notify("disconnected", {"pc_name": pc_name})

@@ -14,7 +14,7 @@ STUDENT NOTE — Before running on two PCs:
 
 # ── NETWORK ────────────────────────────────────────────────
 SERVER_HOST = "0.0.0.0"        # Server binds to ALL interfaces
-SERVER_IP   = "10.167.0.240"  # ← CHANGE THIS to your server's hotspot IP
+SERVER_IP   = "192.168.0.175"  # ← CHANGE THIS to your server's hotspot IP
 SERVER_PORT = 5000
 
 CLIENT_TIMEOUT  = 30   # seconds of silence before client marked offline
@@ -40,6 +40,32 @@ MSG_ACK        = "ACK"
 MSG_PING       = "PING"
 MSG_PONG       = "PONG"
 MSG_SHUTDOWN   = "SHUTDOWN"
+MSG_BLOCK_WEBSITE   = "BLOCK_WEBSITE"
+MSG_UNBLOCK_WEBSITE = "UNBLOCK_WEBSITE"
+MSG_SYNC_BLOCKLIST  = "SYNC_BLOCKLIST"
+MSG_BLOCK_ALL_BROWSERS   = "BLOCK_ALL_BROWSERS"
+MSG_UNBLOCK_ALL_BROWSERS = "UNBLOCK_ALL_BROWSERS"
+MSG_USB_DETECTED         = "USB_DETECTED"
+
+
+
+# ── DEFAULT BLOCKED WEBSITES (LAB ANTI-CHEATING & GOOGLE SEARCH BLOCK) ──
+DEFAULT_BLOCKED_SITES = [
+    "google.com",
+    "google.com.bd",
+    "chatgpt.com",
+    "openai.com",
+    "gemini.google.com",
+    "copilot.microsoft.com",
+    "claude.ai",
+    "deepseek.com",
+    "perplexity.ai",
+    "youtube.com",
+]
+
+
+
+
 
 # ── GUI ────────────────────────────────────────────────────
 SERVER_TITLE = "Lab Monitor — Admin Dashboard"
