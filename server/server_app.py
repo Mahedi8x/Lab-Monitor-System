@@ -511,7 +511,11 @@ class BrowserBlockerPage(QWidget):
         top_bar.addWidget(self.btn_unblock_all)
         group_layout.addLayout(top_bar)
 
-        # Full Browser Lock Button Row
+        # Full Browser Lock Button Row & Status Indicator
+        self.lbl_browser_status = QLabel("🔓 FULL BROWSER STATUS: UNBLOCKED (Normal Internet Access Active)")
+        self.lbl_browser_status.setStyleSheet("background:#ECFDF5; color:#059669; border:1.5px solid #A7F3D0; font-weight:bold; font-size:13px; padding:10px 14px; border-radius:8px;")
+        group_layout.addWidget(self.lbl_browser_status)
+
         full_browser_row = QHBoxLayout()
         self.btn_lock_browser = QPushButton("🔒 BLOCK FULL BROWSER (Chrome, Edge - No Internet Access)")
         self.btn_lock_browser.setObjectName("DangerBtn")
@@ -544,15 +548,20 @@ class BrowserBlockerPage(QWidget):
         layout.addWidget(controls_group)
 
         # Website Control Table
-        table_label = QLabel("Website Access Control List")
+        table_label = QLabel("Website Access Control List (ChatGPT, Gemini, Copilot, Claude, DeepSeek, YouTube)")
         table_label.setStyleSheet("font-size:14px; font-weight:bold; color:#0F172A; margin-top:4px;")
         layout.addWidget(table_label)
 
         self.sites_table = QTableWidget(0, 4)
         self.sites_table.setHorizontalHeaderLabels(["Domain / Website", "Target PC", "Current Status", "Action Toggle"])
-        self.sites_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.sites_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.sites_table.setMinimumHeight(280)
+        self.sites_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.sites_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self.sites_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self.sites_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         layout.addWidget(self.sites_table)
+
 
     def update_pc_list(self, connected_names):
         self.active_pc_table.setRowCount(0)
@@ -599,6 +608,19 @@ class BrowserBlockerPage(QWidget):
     def refresh_table(self):
         target_pc = self.pc_selector.currentData() or "ALL"
         blocked_map = self.db.get_blocked_domains(target_pc)
+        is_full_locked = blocked_map.get("__FULL_BROWSER__", False)
+
+        if is_full_locked:
+            self.lbl_browser_status.setText(f"🔒 FULL BROWSER STATUS [{target_pc}]: BLOCKED (No Internet Access on Chrome, Edge & Firefox)")
+            self.lbl_browser_status.setStyleSheet("background:#FEE2E2; color:#DC2626; border:1.5px solid #FECACA; font-weight:bold; font-size:13px; padding:10px 14px; border-radius:8px;")
+            self.btn_lock_browser.setStyleSheet("background:#DC2626; color:white; font-weight:bold; border-radius:8px; padding:9px 18px;")
+            self.btn_unlock_browser.setStyleSheet("background:#FFFFFF; color:#059669; border:1px solid #CBD5E1; font-weight:bold; border-radius:8px; padding:9px 18px;")
+        else:
+            self.lbl_browser_status.setText(f"🔓 FULL BROWSER STATUS [{target_pc}]: UNBLOCKED (Normal Internet Access Active)")
+            self.lbl_browser_status.setStyleSheet("background:#ECFDF5; color:#059669; border:1.5px solid #A7F3D0; font-weight:bold; font-size:13px; padding:10px 14px; border-radius:8px;")
+            self.btn_lock_browser.setStyleSheet("background:#EF4444; color:white; font-weight:bold; border-radius:8px; padding:9px 18px;")
+            self.btn_unlock_browser.setStyleSheet("background:#10B981; color:white; font-weight:bold; border-radius:8px; padding:9px 18px;")
+
         all_domains = sorted([d for d in set(self.known_domains + list(blocked_map.keys())) if d != "__FULL_BROWSER__"])
         self.sites_table.setRowCount(0)
 
@@ -624,6 +646,7 @@ class BrowserBlockerPage(QWidget):
             btn.setObjectName("SuccessBtn" if is_blocked else "DangerBtn")
             btn.clicked.connect(lambda checked=False, d=dom, b=is_blocked: self._toggle_domain(d, not b))
             self.sites_table.setCellWidget(row_idx, 3, btn)
+
 
     def _toggle_domain(self, domain, new_blocked_state):
         target_pc = self.pc_selector.currentData() or "ALL"
