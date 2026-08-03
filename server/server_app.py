@@ -484,27 +484,30 @@ class BrowserBlockerPage(QWidget):
         active_layout.addWidget(self.active_pc_table)
         layout.addWidget(active_group)
 
-        # Controls & Target Selection Panel
+        # Controls & Target Selection Panel (Expanded & Spacious Box Size)
         controls_group = QGroupBox("⚙️ Website Blocking & Browser Control Panel")
         group_layout = QVBoxLayout(controls_group)
-        group_layout.setContentsMargins(16, 14, 16, 14)
-        group_layout.setSpacing(12)
+        group_layout.setContentsMargins(20, 18, 20, 18)
+        group_layout.setSpacing(16)
 
         # Row 1: Target Selector & Quick Action Buttons
         top_bar = QHBoxLayout()
         pc_label = QLabel("Select Target PC:")
-        pc_label.setStyleSheet("font-weight:bold; color:#0F172A;")
+        pc_label.setStyleSheet("font-weight:bold; color:#0F172A; font-size:13px;")
         self.pc_selector = QComboBox()
-        self.pc_selector.setMinimumWidth(220)
+        self.pc_selector.setMinimumWidth(240)
+        self.pc_selector.setFixedHeight(42)
         self.pc_selector.addItem("🌐 ALL Connected PCs", "ALL")
         self.pc_selector.currentIndexChanged.connect(self.refresh_table)
 
         self.btn_block_all = QPushButton("🚫 BLOCK ALL SITES")
         self.btn_block_all.setObjectName("DangerBtn")
+        self.btn_block_all.setFixedHeight(42)
         self.btn_block_all.clicked.connect(self._on_block_all_clicked)
 
         self.btn_unblock_all = QPushButton("✅ UNBLOCK ALL SITES")
         self.btn_unblock_all.setObjectName("SuccessBtn")
+        self.btn_unblock_all.setFixedHeight(42)
         self.btn_unblock_all.clicked.connect(self._on_unblock_all_clicked)
 
         top_bar.addWidget(pc_label)
@@ -514,22 +517,24 @@ class BrowserBlockerPage(QWidget):
         top_bar.addWidget(self.btn_unblock_all)
         group_layout.addLayout(top_bar)
 
-        # Row 2: Full Browser Internet Lock Controls Panel Card
+        # Row 2: Full Browser Internet Lock Controls Panel Card (Prominent & Larger)
         browser_card = QFrame()
-        browser_card.setStyleSheet("QFrame { background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:8px 12px; }")
+        browser_card.setStyleSheet("QFrame { background:#F8FAFC; border:1.5px solid #CBD5E1; border-radius:10px; padding:10px 14px; }")
         card_lay = QHBoxLayout(browser_card)
-        card_lay.setContentsMargins(8, 4, 8, 4)
+        card_lay.setContentsMargins(12, 8, 12, 8)
 
         self.lbl_browser_status = QLabel("🔓 BROWSER STATUS: UNBLOCKED (Normal Internet Browsing Active)")
-        self.lbl_browser_status.setStyleSheet("font-weight:bold; font-size:12px; color:#059669;")
+        self.lbl_browser_status.setStyleSheet("font-weight:bold; font-size:13px; color:#059669;")
 
         self.btn_lock_browser = QPushButton("🔒 BLOCK FULL BROWSER (Chrome & Edge)")
         self.btn_lock_browser.setObjectName("DangerBtn")
+        self.btn_lock_browser.setFixedHeight(42)
         self.btn_lock_browser.setToolTip("Disables all web searching and browsing on Chrome & Edge with 'No Internet Access'")
         self.btn_lock_browser.clicked.connect(self._on_lock_full_browser_clicked)
 
         self.btn_unlock_browser = QPushButton("🔓 UNLOCK BROWSER")
         self.btn_unlock_browser.setObjectName("SuccessBtn")
+        self.btn_unlock_browser.setFixedHeight(42)
         self.btn_unlock_browser.setToolTip("Restores normal browser internet access")
         self.btn_unlock_browser.clicked.connect(self._on_unlock_full_browser_clicked)
 
@@ -542,11 +547,13 @@ class BrowserBlockerPage(QWidget):
         # Row 3: Custom Domain Input
         custom_row = QHBoxLayout()
         self.custom_input = QLineEdit()
+        self.custom_input.setFixedHeight(44)
         self.custom_input.setPlaceholderText("Type website URL to block (e.g. chatgpt.com, gemini.google.com, roblox.com)")
         self.custom_input.returnPressed.connect(self._on_add_custom_domain)
 
         add_btn = QPushButton("➕ Add Specific Website")
         add_btn.setObjectName("PrimaryBtn")
+        add_btn.setFixedHeight(44)
         add_btn.clicked.connect(self._on_add_custom_domain)
 
         custom_row.addWidget(self.custom_input)
@@ -555,20 +562,21 @@ class BrowserBlockerPage(QWidget):
 
         layout.addWidget(controls_group)
 
-        # Website Control Table
+        # Website Control Table (Large & Spacious)
         table_label = QLabel("Website Access Control List (ChatGPT, Gemini, Copilot, Claude, DeepSeek, YouTube)")
-        table_label.setStyleSheet("font-size:14px; font-weight:bold; color:#0F172A; margin-top:2px;")
+        table_label.setStyleSheet("font-size:14px; font-weight:bold; color:#0F172A; margin-top:6px;")
         layout.addWidget(table_label)
 
         self.sites_table = QTableWidget(0, 4)
         self.sites_table.setHorizontalHeaderLabels(["Domain / Website", "Target PC", "Current Status", "Action Toggle"])
         self.sites_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.sites_table.setMinimumHeight(240)
+        self.sites_table.setMinimumHeight(320)
         self.sites_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.sites_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.sites_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         self.sites_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         layout.addWidget(self.sites_table)
+
 
     def update_pc_list(self, connected_names):
         self.active_pc_table.setRowCount(0)
