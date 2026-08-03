@@ -839,54 +839,6 @@ class PendrivePage(QWidget):
             self.usb_table.setItem(row_idx, 2, item_action)
 
 
-class KeyboardMousePage(QWidget):
-    """Keyboard & Mouse Input Control Page."""
-    def __init__(self, db_manager):
-        super().__init__()
-        self.db = db_manager
-        self._build_ui()
-
-    def _build_ui(self):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 20, 24, 24)
-        layout.setSpacing(16)
-
-        title = QLabel("⌨️ Keyboard & Mouse Control")
-        title.setObjectName("PageTitle")
-        subtitle = QLabel("Peripheral input monitoring & lock status for student computers")
-        subtitle.setObjectName("PageSubtitle")
-        layout.addWidget(title)
-        layout.addWidget(subtitle)
-
-        self.km_table = QTableWidget(0, 4)
-        self.km_table.setHorizontalHeaderLabels(["Computer Name", "IP Address", "Input Lock Status", "Peripheral Controls"])
-        self.km_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.km_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        layout.addWidget(self.km_table)
-
-    def update_data(self, client_rows, connected_set):
-        self.km_table.setRowCount(0)
-        for row_data in client_rows:
-            name = row_data.get("pc_name") or "Unknown"
-            is_online = name in connected_set
-
-            row_idx = self.km_table.rowCount()
-            self.km_table.insertRow(row_idx)
-
-            item_name = QTableWidgetItem(f"💻 {name}")
-            item_ip = QTableWidgetItem(row_data.get("ip") or "")
-            item_status = QTableWidgetItem("🟢 Active Normal" if is_online else "⚪ Offline")
-
-            self.km_table.setItem(row_idx, 0, item_name)
-            self.km_table.setItem(row_idx, 1, item_ip)
-            self.km_table.setItem(row_idx, 2, item_status)
-
-            btn = QPushButton("🔒 Lock Input" if is_online else "Disabled")
-            btn.setObjectName("SecondaryBtn")
-            btn.setEnabled(is_online)
-            self.km_table.setCellWidget(row_idx, 3, btn)
-
-
 class MessagesPage(QWidget):
     """Messages & Announcement Page."""
     def __init__(self, broadcast_callback):
@@ -1102,7 +1054,6 @@ class ServerWindow(QMainWindow):
             self._create_menu_btn("💻  PC Management"),
             self._create_menu_btn("🌐  Browser Control"),
             self._create_menu_btn("🛡️  USB Control"),
-            self._create_menu_btn("⌨️  Keyboard & Mouse"),
             self._create_menu_btn("💬  Messages"),
             self._create_menu_btn("📜  Activity Logs"),
             self._create_menu_btn("⚙️  Settings"),
@@ -1125,7 +1076,6 @@ class ServerWindow(QMainWindow):
         self.page_power = PowerPage(shutdown_callback=self._handle_shutdown, refresh_callback=self._refresh_all)
         self.page_blocker = BrowserBlockerPage(blocker_backend=self.browser_blocker, db_manager=self.db)
         self.page_pendrive = PendrivePage(db_manager=self.db)
-        self.page_km = KeyboardMousePage(db_manager=self.db)
         self.page_messages = MessagesPage(broadcast_callback=self._send_broadcast)
         self.page_logs = LogsPage()
         self.page_settings = SettingsPage()
@@ -1134,10 +1084,9 @@ class ServerWindow(QMainWindow):
         self.pages.addWidget(self.page_power)     # Index 1
         self.pages.addWidget(self.page_blocker)   # Index 2
         self.pages.addWidget(self.page_pendrive)  # Index 3
-        self.pages.addWidget(self.page_km)        # Index 4
-        self.pages.addWidget(self.page_messages)  # Index 5
-        self.pages.addWidget(self.page_logs)      # Index 6
-        self.pages.addWidget(self.page_settings)  # Index 7
+        self.pages.addWidget(self.page_messages)  # Index 4
+        self.pages.addWidget(self.page_logs)      # Index 5
+        self.pages.addWidget(self.page_settings)  # Index 6
 
         content_layout.addWidget(self.sidebar)
         content_layout.addWidget(self.pages)
@@ -1171,9 +1120,9 @@ class ServerWindow(QMainWindow):
         self.page_power.update_data(rows, connected)
         self.page_blocker.update_pc_list(list(connected))
         self.page_pendrive.refresh_logs()
-        self.page_km.update_data(rows, connected)
         self.page_messages.update_messages(self.db.all_messages(limit=100))
         self.page_logs.update_logs(self.db.all_logs(limit=200))
+
 
     def _send_broadcast(self, text):
         self.server.send_all(text)
