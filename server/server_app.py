@@ -466,7 +466,7 @@ class BrowserBlockerPage(QWidget):
 
         title = QLabel("🌐 Browser & AI Website Control")
         title.setObjectName("PageTitle")
-        subtitle = QLabel("Manage internet access & AI website security rules (ChatGPT, Gemini, Copilot, Claude, DeepSeek, YouTube) for HSTU PCs")
+        subtitle = QLabel("Manage internet access & website security rules for HSTU PCs")
         subtitle.setObjectName("PageSubtitle")
         layout.addWidget(title)
         layout.addWidget(subtitle)
@@ -523,7 +523,7 @@ class BrowserBlockerPage(QWidget):
         card_lay = QHBoxLayout(browser_card)
         card_lay.setContentsMargins(12, 8, 12, 8)
 
-        self.lbl_browser_status = QLabel("🔓 BROWSER STATUS: UNBLOCKED (Normal Internet Browsing Active)")
+        self.lbl_browser_status = QLabel("Status: 🔓 Unblocked (Normal Access)")
         self.lbl_browser_status.setStyleSheet("font-weight:bold; font-size:13px; color:#059669;")
 
         self.btn_lock_browser = QPushButton("🔒 BLOCK FULL BROWSER (Chrome & Edge)")
@@ -563,9 +563,10 @@ class BrowserBlockerPage(QWidget):
         layout.addWidget(controls_group)
 
         # Website Control Table (Large & Spacious)
-        table_label = QLabel("Website Access Control List (ChatGPT, Gemini, Copilot, Claude, DeepSeek, YouTube)")
+        table_label = QLabel("Website Access Control List")
         table_label.setStyleSheet("font-size:14px; font-weight:bold; color:#0F172A; margin-top:6px;")
         layout.addWidget(table_label)
+
 
         self.sites_table = QTableWidget(0, 4)
         self.sites_table.setHorizontalHeaderLabels(["Domain / Website", "Target PC", "Current Status", "Action Toggle"])
@@ -626,11 +627,12 @@ class BrowserBlockerPage(QWidget):
         is_full_locked = blocked_map.get("__FULL_BROWSER__", False)
 
         if is_full_locked:
-            self.lbl_browser_status.setText(f"🔒 FULL BROWSER STATUS [{target_pc}]: BLOCKED (No Internet Access on Chrome & Edge)")
-            self.lbl_browser_status.setStyleSheet("font-weight:bold; font-size:12px; color:#DC2626;")
+            self.lbl_browser_status.setText(f"Status: 🔒 Full Browser Blocked ({target_pc})")
+            self.lbl_browser_status.setStyleSheet("font-weight:bold; font-size:13px; color:#DC2626;")
         else:
-            self.lbl_browser_status.setText(f"🔓 FULL BROWSER STATUS [{target_pc}]: UNBLOCKED (Normal Internet Browsing Active)")
-            self.lbl_browser_status.setStyleSheet("font-weight:bold; font-size:12px; color:#059669;")
+            self.lbl_browser_status.setText(f"Status: 🔓 Unblocked ({target_pc})")
+            self.lbl_browser_status.setStyleSheet("font-weight:bold; font-size:13px; color:#059669;")
+
 
         all_domains = sorted([d for d in set(self.known_domains + list(blocked_map.keys())) if d != "__FULL_BROWSER__"])
         self.sites_table.setRowCount(0)
@@ -1081,8 +1083,9 @@ class ServerWindow(QMainWindow):
 
         # Sidebar Navigation
         self.sidebar = QFrame()
-        self.sidebar.setFixedWidth(230)
+        self.sidebar.setFixedWidth(240)
         self.sidebar.setObjectName("Sidebar")
+
         sidebar_layout = QVBoxLayout(self.sidebar)
         sidebar_layout.setContentsMargins(12, 16, 12, 16)
         sidebar_layout.setSpacing(8)
