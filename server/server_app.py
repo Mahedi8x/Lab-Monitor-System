@@ -53,10 +53,32 @@ QMainWindow, QDialog, QWidget {
 }
 
 #TopBar {
+    background-color: #064E3B;
+    border-bottom: 2px solid #047857;
+    min-height: 72px;
+    max-height: 72px;
+}
+
+#TopBarTitle {
+    font-size: 15px;
+    font-weight: 800;
+    color: #FFFFFF;
+    letter-spacing: 0.3px;
+}
+
+#TopBarSubtitle {
+    font-size: 11px;
+    font-weight: 400;
+    color: #A7F3D0;
+}
+
+#TopBarAccent {
     background-color: #FFFFFF;
-    border-bottom: 1px solid #E2E8F0;
-    min-height: 64px;
-    max-height: 64px;
+    min-width: 4px;
+    max-width: 4px;
+    border-radius: 2px;
+    min-height: 40px;
+    max-height: 40px;
 }
 
 #Sidebar {
@@ -316,33 +338,57 @@ class TopBarWidget(QFrame):
         self.setObjectName("TopBar")
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(20, 10, 20, 10)
+        layout.setContentsMargins(16, 0, 16, 0)
+        layout.setSpacing(10)
 
-        # University Identity Header
-        brand_lay = QVBoxLayout()
-        brand_lay.setSpacing(0)
+        # Green Accent Strip
+        accent = QFrame()
+        accent.setObjectName("TopBarAccent")
+        layout.addWidget(accent)
 
-        univ_lbl = QLabel("🏛️ HAJEE MOHAMMAD DANESH SCIENCE AND TECHNOLOGY UNIVERSITY")
+        # University Identity Block (fixed width so it doesn't push badges)
+        brand_widget = QWidget()
+        brand_widget.setMaximumWidth(380)
+        brand_widget.setStyleSheet("background: transparent;")
+        brand_lay = QVBoxLayout(brand_widget)
+        brand_lay.setSpacing(1)
+        brand_lay.setContentsMargins(6, 0, 0, 0)
+
+        univ_lbl = QLabel("🏛  HSTU Lab Monitor")
         univ_lbl.setObjectName("TopBarTitle")
 
-        sys_lbl = QLabel("Central Computer Lab Monitoring & Security Management System")
+        sys_lbl = QLabel("Lab Monitoring & Security System")
         sys_lbl.setObjectName("TopBarSubtitle")
 
         brand_lay.addWidget(univ_lbl)
         brand_lay.addWidget(sys_lbl)
-        layout.addLayout(brand_lay)
+        layout.addWidget(brand_widget)
 
         layout.addStretch()
 
-        # Right Widgets: Live Clock, Status Badge, Admin Profile
+        # Right side: Clock
         self.lbl_clock = QLabel()
-        self.lbl_clock.setStyleSheet("font-size: 12px; font-weight: 600; color: #475569; padding: 4px 10px; background: #F1F5F9; border-radius: 6px;")
+        self.lbl_clock.setStyleSheet(
+            "font-size: 11px; font-weight: 600; color: #D1FAE5;"
+            "padding: 4px 10px; background: rgba(255,255,255,0.10);"
+            "border: 1px solid rgba(255,255,255,0.20); border-radius: 6px;"
+        )
 
-        self.lbl_status = QLabel("🟢 0 PCs Online")
-        self.lbl_status.setStyleSheet("font-size: 12px; font-weight: bold; color: #047857; padding: 4px 12px; background: #ECFDF5; border: 1px solid #A7F3D0; border-radius: 6px;")
+        # Online status badge
+        self.lbl_status = QLabel("● 0 Online")
+        self.lbl_status.setStyleSheet(
+            "font-size: 11px; font-weight: 700; color: #064E3B;"
+            "padding: 4px 10px; background: #6EE7B7;"
+            "border: 1px solid #34D399; border-radius: 6px;"
+        )
 
-        lbl_admin = QLabel(f"👤 {admin_name} (HSTU Admin)")
-        lbl_admin.setStyleSheet("font-size: 12px; font-weight: bold; color: #0F172A; padding: 4px 10px; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 6px;")
+        # Admin badge
+        lbl_admin = QLabel(f"👤 {admin_name}")
+        lbl_admin.setStyleSheet(
+            "font-size: 11px; font-weight: 600; color: #064E3B;"
+            "padding: 4px 10px; background: #FFFFFF;"
+            "border: 1px solid #D1FAE5; border-radius: 6px;"
+        )
 
         layout.addWidget(self.lbl_clock)
         layout.addWidget(self.lbl_status)
@@ -355,11 +401,11 @@ class TopBarWidget(QFrame):
         self._update_clock()
 
     def _update_clock(self):
-        now_str = datetime.now().strftime("%I:%M:%S %p | %b %d, %Y")
+        now_str = datetime.now().strftime("%I:%M %p | %d %b %Y")
         self.lbl_clock.setText(f"🕒 {now_str}")
 
     def update_connected_count(self, count):
-        self.lbl_status.setText(f"🟢 {count} PCs Online")
+        self.lbl_status.setText(f"● {count} Online")
 
 
 # ══════════════════════════════════════════════════════════════
