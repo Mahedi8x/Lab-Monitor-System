@@ -18,6 +18,7 @@ from mysql.connector import Error
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import (
+    CLIENT_TIMEOUT,
     DB_CONFIG,
     DEFAULT_BLOCKED_SITES,
     MSG_ACK,
@@ -95,6 +96,18 @@ class DatabaseManager:
             c.close()
         except Error as e:
             print(f"[DB Error] set_offline: {e}")
+
+    def set_all_offline(self):
+        """Reset all clients to offline (used on server startup/shutdown)."""
+        try:
+            c = self._conn()
+            cur = c.cursor()
+            cur.execute("UPDATE clients SET status = 'offline'")
+            c.commit()
+            cur.close()
+            c.close()
+        except Error as e:
+            print(f"[DB Error] set_all_offline: {e}")
 
     def all_clients(self):
         """Fetch all recorded clients."""
@@ -203,6 +216,9 @@ class DatabaseManager:
     # ── Browser Blocker Domain Records ────────────────────────
     def save_blocked_domain(self, pc_name, domain, is_blocked):
         """Save or update domain blocking state for PC or 'ALL'."""
+        dom = domain.lower().strip()
+        if not dom:
+            return
         try:
             c = self._conn()
             cur = c.cursor()
@@ -214,8 +230,23 @@ class DatabaseManager:
                   is_blocked = VALUES(is_blocked),
                   updated_at = NOW()
                 """,
-                (pc_name, domain.lower().strip(), 1 if is_blocked else 0),
+                (pc_name, dom, 1 if is_blocked else 0),
             )
+            if pc_name == "ALL":
+                # Global 'ALL' rule overrides and clears any stale per-PC rule for this domain
+                cur.execute(
+                    "DELETE FROM blocked_websites WHERE LOWER(domain) = %s AND pc_name <> 'ALL'",
+                    (dom,),
+                )
+            elif dom != "__full_browser__":
+                # Ensure custom domains added for a specific PC also exist in the global 'ALL' catalog (default allowed)
+                cur.execute(
+                    """
+                    INSERT IGNORE INTO blocked_websites (pc_name, domain, is_blocked, updated_at)
+                    VALUES ('ALL', %s, 0, NOW())
+                    """,
+                    (dom,),
+                )
             c.commit()
             cur.close()
             c.close()
@@ -227,15 +258,25 @@ class DatabaseManager:
         try:
             c = self._conn()
             cur = c.cursor(dictionary=True)
-            cur.execute(
-                """
-                SELECT domain, is_blocked, pc_name
-                FROM blocked_websites
-                WHERE pc_name = %s OR pc_name = 'ALL'
-                ORDER BY domain ASC
-                """,
-                (pc_name,),
-            )
+            if pc_name == "ALL":
+                cur.execute(
+                    """
+                    SELECT domain, is_blocked, pc_name
+                    FROM blocked_websites
+                    WHERE pc_name = 'ALL'
+                    ORDER BY domain ASC
+                    """
+                )
+            else:
+                cur.execute(
+                    """
+                    SELECT domain, is_blocked, pc_name
+                    FROM blocked_websites
+                    WHERE pc_name = %s OR pc_name = 'ALL'
+                    ORDER BY domain ASC
+                    """,
+                    (pc_name,),
+                )
             rows = cur.fetchall()
             cur.close()
             c.close()
@@ -269,6 +310,9 @@ class DatabaseManager:
 # 2. BROWSER BLOCKER BACKEND SERVICE
 # ══════════════════════════════════════════════════════════════
 
+FULL_BROWSER_KEY = "__full_browser__"
+
+
 class BrowserBlockerBackend:
     """Backend engine for Website & AI blocking commands."""
 
@@ -280,14 +324,19 @@ class BrowserBlockerBackend:
     def _seed_default_sites(self):
         """Seed default websites into database if rules table is empty."""
         rules = self.db.get_all_browser_rules()
-        if not rules:
-            for site in DEFAULT_BLOCKED_SITES:
+        existing_all = {
+            r["domain"].lower().strip()
+            for r in rules
+            if r.get("pc_name") == "ALL" and r.get("domain")
+        }
+        for site in DEFAULT_BLOCKED_SITES:
+            if site.lower().strip() not in existing_all:
                 self.db.save_blocked_domain(pc_name="ALL", domain=site, is_blocked=False)
 
     def set_domain_block_state(self, pc_name, domain, is_blocked):
         """Block or unblock a single domain for target PC or ALL PCs."""
         domain = domain.lower().strip()
-        if not domain:
+        if not domain or domain == FULL_BROWSER_KEY:
             return False
 
         self.db.save_blocked_domain(pc_name, domain, is_blocked)
@@ -305,19 +354,49 @@ class BrowserBlockerBackend:
         return True
 
     def block_all_domains(self, pc_name, domain_list):
-        """Block all domains in list for target PC or ALL."""
-        for dom in domain_list:
-            self.set_domain_block_state(pc_name, dom, is_blocked=True)
+        """Block all domains in list for target PC or ALL and sync in one shot."""
+        all_db_domains = [
+            (r.get("domain") or "").lower().strip()
+            for r in self.db.get_all_browser_rules()
+        ]
+        existing = list(self.db.get_blocked_domains(pc_name).keys())
+        all_targets = {
+            d.lower().strip()
+            for d in (list(domain_list or []) + existing + all_db_domains + list(DEFAULT_BLOCKED_SITES))
+            if d and d.lower().strip() != FULL_BROWSER_KEY
+        }
+        for dom in sorted(all_targets):
+            self.db.save_blocked_domain(pc_name, dom, is_blocked=True)
+
+        self.db.log(pc_name, f"Website BLOCK ALL ({len(all_targets)} sites)")
+        self._sync_target(pc_name)
 
     def unblock_all_domains(self, pc_name, domain_list):
-        """Unblock all domains in list for target PC or ALL."""
-        for dom in domain_list:
-            self.set_domain_block_state(pc_name, dom, is_blocked=False)
+        """Unblock all domains in list for target PC or ALL and sync in one shot."""
+        all_db_domains = [
+            (r.get("domain") or "").lower().strip()
+            for r in self.db.get_all_browser_rules()
+        ]
+        existing = list(self.db.get_blocked_domains(pc_name).keys())
+        all_targets = {
+            d.lower().strip()
+            for d in (list(domain_list or []) + existing + all_db_domains + list(DEFAULT_BLOCKED_SITES))
+            if d and d.lower().strip() != FULL_BROWSER_KEY
+        }
+        for dom in sorted(all_targets):
+            self.db.save_blocked_domain(pc_name, dom, is_blocked=False)
+
+        self.db.log(pc_name, f"Website UNBLOCK ALL ({len(all_targets)} sites)")
+        self._sync_target(pc_name)
 
     def set_full_browser_block(self, pc_name, is_blocked):
-        """Block or unblock ALL browser internet access (Chrome, Edge, Firefox) for target PC or ALL PCs."""
-        self.db.save_blocked_domain(pc_name, "__FULL_BROWSER__", is_blocked)
-        action_str = "FULL BROWSER BLOCK (NO INTERNET ACCESS)" if is_blocked else "FULL BROWSER UNBLOCK (INTERNET RESTORED)"
+        """Block or unblock ALL browser access (Chrome, Edge, Firefox) for target PC or ALL PCs."""
+        self.db.save_blocked_domain(pc_name, FULL_BROWSER_KEY, is_blocked)
+        action_str = (
+            "FULL BROWSER BLOCK (NO INTERNET ACCESS)"
+            if is_blocked
+            else "FULL BROWSER UNBLOCK (INTERNET RESTORED)"
+        )
         self.db.log(pc_name, f"Browser Security: {action_str}")
 
         msg_type = MSG_BLOCK_ALL_BROWSERS if is_blocked else MSG_UNBLOCK_ALL_BROWSERS
@@ -330,11 +409,23 @@ class BrowserBlockerBackend:
 
         return True
 
+    def _sync_target(self, pc_name):
+        """Sync updated blocklist to a specific client or all connected clients."""
+        if pc_name == "ALL":
+            for client_pc in self.server.connected_names():
+                self.sync_client_blocklist(client_pc)
+        else:
+            self.sync_client_blocklist(pc_name)
+
     def sync_client_blocklist(self, pc_name):
         """Send complete list of active blocked domains & full browser block state when client connects."""
         blocked_map = self.db.get_blocked_domains(pc_name)
-        blocked_domains = [dom for dom, is_b in blocked_map.items() if is_b and dom != "__FULL_BROWSER__"]
-        full_browser_blocked = blocked_map.get("__FULL_BROWSER__", False)
+        blocked_domains = [
+            dom
+            for dom, is_b in blocked_map.items()
+            if is_b and dom.lower().strip() != FULL_BROWSER_KEY
+        ]
+        full_browser_blocked = bool(blocked_map.get(FULL_BROWSER_KEY, False))
 
         payload = {
             "type": MSG_SYNC_BLOCKLIST,
@@ -357,6 +448,7 @@ class LabServer:
         self.clients = {}  # pc_name -> socket
         self.client_ips = {}  # pc_name -> ip
         self._lock = threading.Lock()
+        self._send_lock = threading.Lock()
         self._server_sock = None
         self.running = False
         self._cb = None
@@ -371,6 +463,7 @@ class LabServer:
     def start(self, host=SERVER_HOST, port=SERVER_PORT):
         if self.running:
             return
+        self.db.set_all_offline()
         self.running = True
         threading.Thread(target=self._listen_loop, args=(host, port), daemon=True).start()
 
@@ -390,6 +483,8 @@ class LabServer:
                 except OSError:
                     pass
             self.clients.clear()
+            self.client_ips.clear()
+        self.db.set_all_offline()
 
     def _listen_loop(self, host, port):
         try:
@@ -419,8 +514,13 @@ class LabServer:
         buf = ""
 
         try:
+            sock.settimeout(CLIENT_TIMEOUT)
             while self.running:
-                chunk = sock.recv(4096)
+                try:
+                    chunk = sock.recv(4096)
+                except socket.timeout:
+                    print(f"[Server Timeout] No heartbeat from {pc_name or ip} within {CLIENT_TIMEOUT}s")
+                    break
                 if not chunk:
                     break
                 buf += chunk.decode("utf-8", errors="replace")
@@ -444,9 +544,17 @@ class LabServer:
 
                     if mtype == MSG_REGISTER:
                         pc_name = c_name
+                        old_sock = None
                         with self._lock:
+                            old_sock = self.clients.get(pc_name)
                             self.clients[pc_name] = sock
                             self.client_ips[pc_name] = ip
+
+                        if old_sock and old_sock is not sock:
+                            try:
+                                old_sock.close()
+                            except OSError:
+                                pass
 
                         cpu = msg.get("cpu", 0)
                         ram = msg.get("ram", 0)
@@ -476,6 +584,9 @@ class LabServer:
                         self.db.log(pc_name, log_action)
                         self.notify("usb_detected", {"pc_name": pc_name, "drive": drive_letter, "action": log_action})
 
+                    elif mtype == MSG_PONG:
+                        pass
+
                     elif mtype == MSG_DISCONNECT:
                         break
 
@@ -485,13 +596,16 @@ class LabServer:
 
         finally:
             if pc_name:
+                was_current = False
                 with self._lock:
                     if self.clients.get(pc_name) is sock:
                         del self.clients[pc_name]
                         self.client_ips.pop(pc_name, None)
-                self.db.set_offline(pc_name)
-                self.db.log(pc_name, "Disconnected")
-                self.notify("disconnected", {"pc_name": pc_name})
+                        was_current = True
+                if was_current:
+                    self.db.set_offline(pc_name)
+                    self.db.log(pc_name, "Disconnected")
+                    self.notify("disconnected", {"pc_name": pc_name})
 
             try:
                 sock.close()
@@ -537,7 +651,9 @@ class LabServer:
 
     def _send(self, sock, data):
         try:
-            sock.sendall((json.dumps(data) + "\n").encode("utf-8"))
+            payload_bytes = (json.dumps(data) + "\n").encode("utf-8")
+            with self._send_lock:
+                sock.sendall(payload_bytes)
             return True
         except OSError:
             return False

@@ -52,7 +52,10 @@ def main():
     tables = ["admins", "clients", "blocked_websites", "messages", "activity_logs"]
     
     target_table = sys.argv[1].lower() if len(sys.argv) > 1 else None
-    limit = int(sys.argv[2]) if len(sys.argv) > 2 else 15
+    try:
+        limit = int(sys.argv[2]) if len(sys.argv) > 2 else 15
+    except ValueError:
+        limit = 15
 
     if target_table:
         if target_table not in tables:

@@ -17,7 +17,7 @@ Example: 192.168.137.1
 Change:   SERVER_IP = "192.168.137.1"   ← paste server's IP here
 
 ## STEP 5 — Run in this order
-1st → SERVER PC:   python server/server_app.py
+1st → SERVER PC:   python server/login_app.py
 2nd → CLIENT PC:   python client/client_app.py
 
 ## Windows Firewall (if clients cannot connect)

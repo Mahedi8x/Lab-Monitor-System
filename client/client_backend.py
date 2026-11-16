@@ -96,9 +96,14 @@ class WebsiteBlocker:
 
     def __init__(self, callback=None):
         self.blocked_domains = set()
+        self.full_browser_blocked = False
         self.hosts_path = self._get_hosts_filepath()
+        self._hosts_lock = threading.Lock()
         self._cb = callback
         self.running = True
+
+        # Ensure any stale proxy lock from a previous crash is cleared on startup
+        self._disable_browser_full_block()
 
         # Disable Chrome/Edge DoH so Chrome obeys hosts file
         self._disable_browser_doh()
@@ -121,7 +126,7 @@ class WebsiteBlocker:
 
     def block_domain(self, domain):
         domain = domain.lower().strip()
-        if domain:
+        if domain and domain != "__full_browser__":
             self.blocked_domains.add(domain)
             self.apply_rules()
 
@@ -132,67 +137,91 @@ class WebsiteBlocker:
             self.apply_rules()
 
     def sync_blocklist(self, domain_list):
-        self.blocked_domains = set(d.lower().strip() for d in domain_list if d.strip())
+        self.blocked_domains = set(
+            d.lower().strip()
+            for d in domain_list
+            if d and d.strip() and d.lower().strip() != "__full_browser__"
+        )
         self.apply_rules()
 
     def apply_rules(self):
+        """Schedule hosts file update asynchronously so socket recv loop never blocks."""
+        threading.Thread(target=self._apply_rules_sync, daemon=True).start()
+        return True
+
+    def _apply_rules_sync(self):
         """Write blocked domains to Windows hosts file with fallback elevation."""
         if not os.path.exists(self.hosts_path):
             return False
 
-        try:
-            with open(self.hosts_path, "r", encoding="utf-8", errors="ignore") as f:
-                content = f.read()
+        with self._hosts_lock:
+            final_content = None
+            try:
+                with open(self.hosts_path, "r", encoding="utf-8", errors="ignore") as f:
+                    content = f.read()
 
-            if MARKER_START in content and MARKER_END in content:
-                before = content.split(MARKER_START)[0]
-                after = content.split(MARKER_END)[1]
-                clean_content = before.rstrip() + "\n" + after.lstrip()
-            else:
-                clean_content = content.rstrip() + "\n"
+                if MARKER_START in content and MARKER_END in content:
+                    before = content.split(MARKER_START)[0]
+                    after = content.split(MARKER_END)[1]
+                    clean_content = before.rstrip() + "\n" + after.lstrip()
+                else:
+                    clean_content = content.rstrip() + "\n"
 
-            if self.blocked_domains:
-                lines = [MARKER_START]
-                for domain in sorted(self.blocked_domains):
-                    # Redirect to 127.0.0.1, 0.0.0.0, and ::1 for maximum compatibility
-                    lines.append(f"0.0.0.0 {domain}")
-                    lines.append(f"127.0.0.1 {domain}")
-                    lines.append(f"::1 {domain}")
-                    if not domain.startswith("www."):
-                        lines.append(f"0.0.0.0 www.{domain}")
-                        lines.append(f"127.0.0.1 www.{domain}")
-                        lines.append(f"::1 www.{domain}")
-                lines.append(MARKER_END)
+                active_domains = sorted(self.blocked_domains)
+                if active_domains:
+                    lines = [MARKER_START]
+                    for domain in active_domains:
+                        lines.append(f"0.0.0.0 {domain}")
+                        lines.append(f"127.0.0.1 {domain}")
+                        lines.append(f"::1 {domain}")
+                        if not domain.startswith("www."):
+                            lines.append(f"0.0.0.0 www.{domain}")
+                            lines.append(f"127.0.0.1 www.{domain}")
+                            lines.append(f"::1 www.{domain}")
+                    lines.append(MARKER_END)
 
-                new_block_text = "\n".join(lines) + "\n"
-                final_content = clean_content + "\n" + new_block_text
-            else:
-                final_content = clean_content
+                    new_block_text = "\n".join(lines) + "\n"
+                    final_content = clean_content + "\n" + new_block_text
+                else:
+                    final_content = clean_content
 
-            with open(self.hosts_path, "w", encoding="utf-8") as f:
-                f.write(final_content)
+                # Skip writing if hosts content is already identical
+                if content.strip() == final_content.strip():
+                    return True
 
-            self._flush_dns()
-            print(f"[Blocker] Applied {len(self.blocked_domains)} domain rules to hosts file.")
-            return True
+                with open(self.hosts_path, "w", encoding="utf-8") as f:
+                    f.write(final_content)
 
-        except PermissionError:
-            print("[Blocker] Direct write denied. Attempting elevated PowerShell write...")
-            return self._elevated_write_hosts(final_content)
-        except Exception as e:
-            print(f"[Blocker Error] {e}")
-            return False
+                self._flush_dns()
+                print(f"[Blocker] Applied {len(active_domains)} domain rules to hosts file.")
+                return True
+
+            except PermissionError:
+                if final_content is not None:
+                    print("[Blocker] Direct write denied. Attempting elevated PowerShell write...")
+                    return self._elevated_write_hosts(final_content)
+                return False
+            except Exception as e:
+                print(f"[Blocker Error] {e}")
+                return False
 
     def _elevated_write_hosts(self, text_content):
-        """PowerShell admin fallback to write system hosts file."""
+        """PowerShell admin fallback using a temp file to safely write multi-line hosts file."""
         if platform.system().lower() != "windows":
             return False
         try:
-            # Escape quotes for PowerShell
-            safe_text = text_content.replace("`", "``").replace('"', '`"')
-            ps_script = f'Set-Content -Path "{self.hosts_path}" -Value "{safe_text}" -Force'
-            cmd = f'powershell -Command "Start-Process powershell -Verb RunAs -ArgumentList \'-Command {ps_script}\'"'
-            subprocess.run(cmd, shell=True, capture_output=True, timeout=5)
+            import tempfile
+
+            tmp_path = os.path.join(tempfile.gettempdir(), "lab_monitor_hosts.tmp")
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                f.write(text_content)
+
+            ps_cmd = (
+                f"Start-Process powershell -Verb RunAs -WindowStyle Hidden -Wait "
+                f"-ArgumentList '-NoProfile -Command Copy-Item -LiteralPath \"{tmp_path}\" "
+                f"-Destination \"{self.hosts_path}\" -Force'"
+            )
+            subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], capture_output=True, timeout=10)
             self._flush_dns()
             return True
         except Exception as e:
@@ -205,16 +234,17 @@ class WebsiteBlocker:
         if platform.system().lower() != "windows":
             return
         try:
-            ps_commands = [
-                'New-Item -Path "HKLM:\\SOFTWARE\\Policies\\Google\\Chrome" -Force -ErrorAction SilentlyContinue',
-                'Set-ItemProperty -Path "HKLM:\\SOFTWARE\\Policies\\Google\\Chrome" -Name "BuiltInDnsClientEnabled" -Value 0 -Type DWord -Force -ErrorAction SilentlyContinue',
-                'Set-ItemProperty -Path "HKLM:\\SOFTWARE\\Policies\\Google\\Chrome" -Name "DnsOverHttpsMode" -Value "off" -Type String -Force -ErrorAction SilentlyContinue',
-                'New-Item -Path "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge" -Force -ErrorAction SilentlyContinue',
-                'Set-ItemProperty -Path "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge" -Name "BuiltInDnsClientEnabled" -Value 0 -Type DWord -Force -ErrorAction SilentlyContinue',
-                'Set-ItemProperty -Path "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge" -Name "DnsOverHttpsMode" -Value "off" -Type String -Force -ErrorAction SilentlyContinue',
-            ]
-            full_cmd = "; ".join(ps_commands)
-            subprocess.run(["powershell", "-Command", full_cmd], capture_output=True, timeout=5)
+            for root_hive in ("HKCU", "HKLM"):
+                ps_commands = [
+                    f'New-Item -Path "{root_hive}:\\SOFTWARE\\Policies\\Google\\Chrome" -Force -ErrorAction SilentlyContinue',
+                    f'Set-ItemProperty -Path "{root_hive}:\\SOFTWARE\\Policies\\Google\\Chrome" -Name "BuiltInDnsClientEnabled" -Value 0 -Type DWord -Force -ErrorAction SilentlyContinue',
+                    f'Set-ItemProperty -Path "{root_hive}:\\SOFTWARE\\Policies\\Google\\Chrome" -Name "DnsOverHttpsMode" -Value "off" -Type String -Force -ErrorAction SilentlyContinue',
+                    f'New-Item -Path "{root_hive}:\\SOFTWARE\\Policies\\Microsoft\\Edge" -Force -ErrorAction SilentlyContinue',
+                    f'Set-ItemProperty -Path "{root_hive}:\\SOFTWARE\\Policies\\Microsoft\\Edge" -Name "BuiltInDnsClientEnabled" -Value 0 -Type DWord -Force -ErrorAction SilentlyContinue',
+                    f'Set-ItemProperty -Path "{root_hive}:\\SOFTWARE\\Policies\\Microsoft\\Edge" -Name "DnsOverHttpsMode" -Value "off" -Type String -Force -ErrorAction SilentlyContinue',
+                ]
+                full_cmd = "; ".join(ps_commands)
+                subprocess.run(["powershell", "-NoProfile", "-Command", full_cmd], capture_output=True, timeout=5)
         except Exception:
             pass
 
@@ -229,40 +259,43 @@ class WebsiteBlocker:
             pass
 
     def set_full_browser_block(self, is_blocked):
-        """Block or unblock ALL browser internet access (Chrome, Edge, Firefox)."""
+        """Block or unblock ALL web browsers (Chrome, Edge, Opera, Firefox, Brave, etc.) ONLY."""
+        is_blocked = bool(is_blocked)
         self.full_browser_blocked = is_blocked
+        # Always ensure global Windows proxy is OFF so non-browser apps (Discord, ChatGPT app, etc.) are never affected
+        self._disable_browser_full_block()
         if is_blocked:
-            self._enable_browser_full_block()
+            self._close_all_browser_windows()
             self.notify("full_browser_blocked", {})
         else:
-            self._disable_browser_full_block()
             self.notify("full_browser_unblocked", {})
 
     @staticmethod
-    def _enable_browser_full_block():
-        """
-        Enables instant System Proxy Lock via native Windows winreg module.
-        Redirects Chrome & Edge to 127.0.0.1:9999 so every search/site displays 'No Internet Access'.
-        Bypasses local subnet IPs (10.*, 192.168.*, 127.*) so socket to server NEVER drops!
-        """
+    def _refresh_wininet_proxy():
+        """Notify Windows WinINET that proxy settings changed."""
         if platform.system().lower() != "windows":
             return
         try:
-            import winreg
+            import ctypes
 
-            key_path = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings"
-            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_ALL_ACCESS)
-            winreg.SetValueEx(key, "ProxyEnable", 0, winreg.REG_DWORD, 1)
-            winreg.SetValueEx(key, "ProxyServer", 0, winreg.REG_SZ, "127.0.0.1:9999")
-            winreg.SetValueEx(key, "ProxyOverride", 0, winreg.REG_SZ, "<local>;10.*;192.168.*;127.*;localhost")
-            winreg.CloseKey(key)
-            print("[Blocker] Enabled Instant Browser Lock via Winreg (No Internet Access on Browsers).")
-        except Exception as e:
-            print(f"[Blocker Browser Lock Error] {e}")
+            INTERNET_OPTION_SETTINGS_CHANGED = 39
+            INTERNET_OPTION_REFRESH = 37
+            ctypes.windll.wininet.InternetSetOptionW(0, INTERNET_OPTION_SETTINGS_CHANGED, 0, 0)
+            ctypes.windll.wininet.InternetSetOptionW(0, INTERNET_OPTION_REFRESH, 0, 0)
+        except Exception:
+            pass
 
-    @staticmethod
-    def _disable_browser_full_block():
-        """Disables System Proxy Lock, restoring normal web browsing instantly."""
+    @classmethod
+    def _enable_browser_full_block(cls):
+        """
+        Browser lock is enforced strictly on web browser processes (BROWSER_PROCESSES)
+        without enabling the global Windows System Proxy so desktop apps like Discord/ChatGPT stay unaffected.
+        """
+        cls._disable_browser_full_block()
+
+    @classmethod
+    def _disable_browser_full_block(cls):
+        """Ensure Windows Global System Proxy is disabled so desktop apps never lose internet."""
         if platform.system().lower() != "windows":
             return
         try:
@@ -272,46 +305,214 @@ class WebsiteBlocker:
             key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_ALL_ACCESS)
             winreg.SetValueEx(key, "ProxyEnable", 0, winreg.REG_DWORD, 0)
             winreg.CloseKey(key)
-            print("[Blocker] Disabled Browser Lock (Browsing Restored).")
+            cls._refresh_wininet_proxy()
         except Exception as e:
             print(f"[Blocker Browser Unlock Error] {e}")
 
+    @classmethod
+    def _is_background_browser_helper(cls, proc_name, cmdline):
+        """Ignore hidden Windows system Edge background helper processes when Edge window is not open."""
+        if proc_name == "msedge.exe" and cmdline:
+            joined = " ".join(cmdline).lower()
+            if "--no-startup-window" in joined or "edge_search_indexer" in joined:
+                return True
+        return False
 
+    @classmethod
+    def _close_all_browser_windows(cls):
+        """Close all running web browser applications (Chrome, Edge, Opera, Firefox, Brave, etc.) ONLY."""
+        if platform.system().lower() != "windows":
+            return
+        try:
+            import ctypes
+
+            user32 = ctypes.windll.user32
+            WM_CLOSE = 0x0010
+
+            # 1. If foreground window is a browser, send WM_CLOSE
+            hwnd = user32.GetForegroundWindow()
+            if hwnd:
+                pid = ctypes.c_ulong()
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                if pid.value:
+                    try:
+                        pname = psutil.Process(pid.value).name().lower()
+                        if pname in cls.BROWSER_PROCESSES:
+                            user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+                    except (psutil.NoSuchProcess, psutil.AccessDenied):
+                        pass
+
+            # 2. Terminate running main web browser processes (strictly in BROWSER_PROCESSES)
+            for proc in psutil.process_iter(["pid", "name", "cmdline"]):
+                try:
+                    pname = (proc.info.get("name") or "").lower()
+                    if pname not in cls.BROWSER_PROCESSES:
+                        continue
+                    cmdline = proc.info.get("cmdline") or []
+                    # Only target main browser process (not child renderer/utility or hidden system preloader)
+                    if any(arg.startswith("--type=") for arg in cmdline):
+                        continue
+                    if cls._is_background_browser_helper(pname, cmdline):
+                        continue
+                    proc.terminate()
+                except (psutil.NoSuchProcess, psutil.AccessDenied, Exception):
+                    pass
+        except Exception:
+            pass
+
+    # Strictly web browser executables ONLY (never includes Discord, ChatGPT app, VS Code, etc.)
+    BROWSER_PROCESSES = {
+        "chrome.exe",         # Google Chrome
+        "msedge.exe",         # Microsoft Edge
+        "opera.exe",          # Opera Browser
+        "opera_gx.exe",       # Opera GX
+        "firefox.exe",        # Mozilla Firefox
+        "brave.exe",          # Brave Browser
+        "vivaldi.exe",        # Vivaldi Browser
+        "chromium.exe",       # Chromium
+        "ucbrowser.exe",      # UC Browser
+        "waterfox.exe",       # Waterfox
+        "palemoon.exe",       # Pale Moon
+        "seamonkey.exe",      # SeaMonkey
+        "maxthon.exe",        # Maxthon
+        "thorium.exe",        # Thorium Browser
+        "arc.exe",            # Arc Browser
+        "zen.exe",            # Zen Browser
+        "tor.exe",            # Tor Browser
+        "dragon.exe",         # Comodo Dragon
+        "iridium.exe",        # Iridium
+        "slimjet.exe",        # Slimjet
+        "centbrowser.exe",    # CentBrowser
+        "epic.exe",           # Epic Privacy Browser
+        "yandex.exe",         # Yandex Browser
+        "iexplore.exe",       # Internet Explorer
+    }
+
+    # Desktop apps linked to specific website domain rules (only blocked if their domain is blocked in the list)
+    DOMAIN_LINKED_APPS = {
+        "chatgpt.exe": {"chatgpt.com", "openai.com"},
+        "discord.exe": {"discord.com", "discord.gg"},
+    }
+
+    GENERIC_SUBDOMAINS = {
+        "www", "web", "app", "chat", "mail", "docs", "m", "mobile",
+        "login", "auth", "account", "accounts", "my", "portal", "api", "dev", "beta",
+    }
+
+    BROWSER_TITLE_SUFFIXES = (
+        " - google chrome",
+        " - microsoft edge",
+        " - microsoft\u200b edge",
+        " - mozilla firefox",
+        " — mozilla firefox",
+        " - brave",
+        " - opera",
+        " - opera gx",
+        " - vivaldi",
+    )
+
+    SAFE_NEWTAB_TITLES = {
+        "new tab",
+        "start page",
+        "speed dial",
+        "google",
+        "google chrome",
+        "microsoft edge",
+        "mozilla firefox",
+        "brave",
+        "opera",
+        "about:blank",
+    }
+
+    @classmethod
+    def _extract_domain_keyword(cls, domain):
+        """Extract meaningful brand/site keyword from domain, skipping generic subdomains."""
+        parts = [p for p in domain.lower().strip().split(".") if p]
+        while len(parts) > 1 and parts[0] in cls.GENERIC_SUBDOMAINS:
+            parts.pop(0)
+        return parts[0] if parts else ""
+
+    @classmethod
+    def _clean_browser_title(cls, raw_title):
+        """Strip trailing browser application name (e.g. ' - Google Chrome') from window title."""
+        title = raw_title.lower().strip()
+        for suffix in cls.BROWSER_TITLE_SUFFIXES:
+            if title.endswith(suffix):
+                title = title[: -len(suffix)].strip()
+                break
+        return title
 
     def _active_window_monitor_loop(self):
         """
-        Background loop inspecting active window titles & processes.
-        Closes window/tab if active title or running process matches a blocked AI tool or site keyword.
+        Background loop:
+        1. If full_browser_blocked is True: blocks ONLY web browsers in BROWSER_PROCESSES
+           (Chrome, Edge, Opera, Firefox, Brave, etc.). Other apps (Discord, ChatGPT app, etc.) are untouched.
+        2. If full_browser_blocked is False: allows all browsers to open and only blocks specific websites
+           (or domain-linked apps) that are actively blocked in self.blocked_domains.
         """
         if platform.system().lower() != "windows":
             return
 
         import ctypes
+        import re
 
         user32 = ctypes.windll.user32
         WM_CLOSE = 0x0010
 
         while self.running:
             try:
+                # 1. Enforce Full Browser Block strictly on BROWSER_PROCESSES (even in background)
+                if self.full_browser_blocked:
+                    self._close_all_browser_windows()
+
+                # 2. Check foreground window for specific blocked website domains
                 if self.blocked_domains:
                     hwnd = user32.GetForegroundWindow()
                     if hwnd:
-                        length = user32.GetWindowTextLengthW(hwnd)
-                        if length > 0:
-                            buf = ctypes.create_unicode_buffer(length + 1)
-                            user32.GetWindowTextW(hwnd, buf, length + 1)
-                            title = buf.value.lower()
+                        pid = ctypes.c_ulong()
+                        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                        proc_name = ""
+                        if pid.value:
+                            try:
+                                proc_name = psutil.Process(pid.value).name().lower()
+                            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                                proc_name = ""
 
-                            # Keywords to check (ChatGPT, OpenAI, Gemini, Copilot, Claude, DeepSeek, Perplexity, YouTube)
-                            for domain in self.blocked_domains:
-                                keyword = domain.split(".")[0] if "." in domain else domain
-                                if len(keyword) >= 3 and (keyword in title or domain in title):
-                                    user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
-                                    self.notify("tab_closed", {"title": buf.value, "domain": domain})
-                                    break
+                        # 2a. Check if foreground app is a domain-linked desktop app (only if its domain is blocked)
+                        if proc_name in self.DOMAIN_LINKED_APPS:
+                            trigger_domains = self.DOMAIN_LINKED_APPS[proc_name]
+                            matched_dom = next((d for d in trigger_domains if d in self.blocked_domains), None)
+                            if matched_dom:
+                                user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+                                self.notify("tab_closed", {"title": proc_name, "domain": matched_dom})
+
+                        # 2b. Check if foreground app is a web browser visiting a blocked website
+                        elif proc_name in self.BROWSER_PROCESSES and not self.full_browser_blocked:
+                            length = user32.GetWindowTextLengthW(hwnd)
+                            if length > 0:
+                                buf = ctypes.create_unicode_buffer(length + 1)
+                                user32.GetWindowTextW(hwnd, buf, length + 1)
+                                page_title = self._clean_browser_title(buf.value)
+
+                                if page_title and page_title not in self.SAFE_NEWTAB_TITLES:
+                                    for domain in list(self.blocked_domains):
+                                        keyword = self._extract_domain_keyword(domain)
+                                        if not keyword or len(keyword) < 3:
+                                            continue
+                                        if keyword == "google":
+                                            matched = "google search" in page_title or "google.com" in page_title
+                                        else:
+                                            matched = (
+                                                domain in page_title
+                                                or bool(re.search(rf"\b{re.escape(keyword)}\b", page_title))
+                                            )
+                                        if matched:
+                                            user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+                                            self.notify("tab_closed", {"title": buf.value, "domain": domain})
+                                            break
             except Exception:
                 pass
-            time.sleep(0.8)
+            time.sleep(0.5)
 
 
 
@@ -326,6 +527,7 @@ class LabClient:
 
     def __init__(self):
         self._sock = None
+        self._send_lock = threading.Lock()
         self.running = False
         self._connecting = False
         self._shutdown_started = False
@@ -421,6 +623,8 @@ class LabClient:
         except OSError:
             pass
         self._sock = None
+        if self.web_blocker.full_browser_blocked:
+            self.web_blocker.set_full_browser_block(False)
         if was_active:
             self.notify("disconnected")
 
@@ -464,27 +668,36 @@ class LabClient:
             self.running = False
             self.notify("disconnected")
 
-    def _usb_monitor_loop(self):
-        """Background thread polling psutil.disk_partitions() every 3s to detect removable USB drives."""
-        import ctypes
+    @staticmethod
+    def _is_removable_partition(part):
+        """Return True if a psutil disk partition is a removable USB drive."""
+        if "removable" in (part.opts or "").lower():
+            return True
+        if platform.system().lower() == "windows":
+            try:
+                import ctypes
 
+                return ctypes.windll.kernel32.GetDriveTypeW(part.device) == 2
+            except Exception:
+                return False
+        return False
+
+    def _usb_monitor_loop(self):
+        """
+        Background thread polling psutil.disk_partitions() every 3s to detect removable USB drives.
+        Also reports any removable USB drives that were already plugged in before connecting.
+        """
         previous_drives = set()
-        try:
-            for p in psutil.disk_partitions(all=True):
-                if "removable" in p.opts.lower() or ctypes.windll.kernel32.GetDriveTypeW(p.device) == 2:
-                    previous_drives.add(p.device)
-        except Exception:
-            pass
 
         while self.running:
             try:
                 current_drives = set()
                 for p in psutil.disk_partitions(all=True):
-                    if "removable" in p.opts.lower() or ctypes.windll.kernel32.GetDriveTypeW(p.device) == 2:
+                    if self._is_removable_partition(p):
                         current_drives.add(p.device)
 
                 new_drives = current_drives - previous_drives
-                for drive in new_drives:
+                for drive in sorted(new_drives):
                     print(f"[USB DETECTED] Removable drive inserted: {drive}")
                     self.notify("usb_detected_local", {"drive": drive})
                     self._push(
@@ -552,8 +765,7 @@ class LabClient:
         elif mtype == MSG_SYNC_BLOCKLIST:
             domains = msg.get("blocked_domains", [])
             self.web_blocker.sync_blocklist(domains)
-            if msg.get("full_browser_blocked"):
-                self.web_blocker.set_full_browser_block(True)
+            self.web_blocker.set_full_browser_block(bool(msg.get("full_browser_blocked", False)))
             self.notify("website_sync", {"count": len(domains)})
 
         elif mtype == MSG_BLOCK_ALL_BROWSERS:
@@ -589,9 +801,11 @@ class LabClient:
 
     def _push(self, data):
         try:
-            if not self._sock:
-                return False
-            self._sock.sendall((json.dumps(data) + "\n").encode("utf-8"))
+            payload_bytes = (json.dumps(data) + "\n").encode("utf-8")
+            with self._send_lock:
+                if not self._sock:
+                    return False
+                self._sock.sendall(payload_bytes)
             return True
         except OSError:
             return False

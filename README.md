@@ -46,7 +46,7 @@ The system operates on an event-driven TCP socket client-server topology backed 
 
 - **Core Language:** Python 3.10+
 - **Networking:** Python `socket`, `threading`, multi-client TCP connection pool
-- **GUI Engine:** Tkinter / Modern Desktop UI
+- **GUI Engine:** PyQt6 Modern Academic Desktop UI
 - **Database Engine:** MySQL with `mysql-connector-python`
 - **Security:** Hashed administrative credentials & session tokens
 
@@ -72,7 +72,7 @@ pip install -r requirements.txt
        "host": "localhost",
        "user": "root",
        "password": "YOUR_MYSQL_PASSWORD",
-       "database": "lab_monitoring_db"
+       "database": "lab_monitor"
    }
    ```
 2. Initialize database tables and relational schemas:
@@ -82,9 +82,9 @@ pip install -r requirements.txt
 
 ### 4. Running the System
 
-#### A. Launch the Server (Admin Console):
+#### A. Launch the Server (Admin Login & Console):
 ```bash
-python server/server_app.py
+python server/login_app.py
 ```
 
 #### B. Launch Client Agents (On Lab PCs):
