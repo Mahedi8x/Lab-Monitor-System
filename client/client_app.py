@@ -12,6 +12,7 @@ from datetime import datetime
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from PyQt6.QtCore import QObject, Qt, pyqtSignal
+from PyQt6.QtGui import QIcon, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
     QFrame,
@@ -158,6 +159,13 @@ class ClientUI(QWidget):
         self.setWindowTitle(f"HSTU {CLIENT_TITLE}")
         self.setMinimumSize(560, 600)
         self.setStyleSheet(CLIENT_STYLE)
+        logo_path = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "assets",
+            "hstu_lab_logo.png",
+        )
+        if os.path.exists(logo_path):
+            self.setWindowIcon(QIcon(logo_path))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 18, 18, 18)
@@ -170,12 +178,22 @@ class ClientUI(QWidget):
         h_lay.setContentsMargins(18, 14, 18, 14)
         h_lay.setSpacing(12)
 
-        mark = QLabel("H")
-        mark.setFixedSize(36, 36)
-        mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        mark.setStyleSheet(
-            "background-color:#10B981; color:#FFFFFF; border-radius:8px; font-size:16px; font-weight:800;"
-        )
+        if os.path.exists(logo_path):
+            mark = QLabel()
+            mark.setFixedSize(40, 40)
+            mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            mark.setStyleSheet("background:transparent; border:none;")
+            pm = QPixmap(logo_path).scaled(
+                40, 40, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+            )
+            mark.setPixmap(pm)
+        else:
+            mark = QLabel("H")
+            mark.setFixedSize(36, 36)
+            mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            mark.setStyleSheet(
+                "background-color:#10B981; color:#FFFFFF; border-radius:8px; font-size:16px; font-weight:800;"
+            )
 
         title_col = QVBoxLayout()
         title_col.setSpacing(2)

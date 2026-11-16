@@ -1566,6 +1566,13 @@ class ServerWindow(QMainWindow):
         self.setWindowTitle(f"HSTU {SERVER_TITLE}")
         self.setMinimumSize(1200, 760)
         self.setStyleSheet(APP_STYLE)
+        self._logo_path = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "assets",
+            "hstu_lab_logo.png",
+        )
+        if os.path.exists(self._logo_path):
+            self.setWindowIcon(QIcon(self._logo_path))
         self._build_ui()
 
         self.server.start()
@@ -1599,10 +1606,20 @@ class ServerWindow(QMainWindow):
         brand_lay.setContentsMargins(4, 2, 4, 16)
         brand_lay.setSpacing(10)
 
-        brand_mark = QLabel("H")
-        brand_mark.setObjectName("BrandMark")
-        brand_mark.setFixedSize(34, 34)
-        brand_mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        if os.path.exists(self._logo_path):
+            brand_mark = QLabel()
+            brand_mark.setFixedSize(40, 40)
+            brand_mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            brand_mark.setStyleSheet("background:transparent; border:none;")
+            pm = QPixmap(self._logo_path).scaled(
+                40, 40, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+            )
+            brand_mark.setPixmap(pm)
+        else:
+            brand_mark = QLabel("H")
+            brand_mark.setObjectName("BrandMark")
+            brand_mark.setFixedSize(34, 34)
+            brand_mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         brand_text = QVBoxLayout()
         brand_text.setSpacing(1)

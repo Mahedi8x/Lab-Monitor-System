@@ -443,6 +443,14 @@ class LoginWindow(QWidget):
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
 
+        self._logo_path = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "assets",
+            "hstu_lab_logo.png",
+        )
+        if os.path.exists(self._logo_path):
+            self.setWindowIcon(QIcon(self._logo_path))
+
         self._drag_pos = None
         self._build_ui()
 
@@ -455,17 +463,27 @@ class LoginWindow(QWidget):
         left = AcademicFrame()
         left.setFixedWidth(330)
         left_lay = QVBoxLayout(left)
-        left_lay.setContentsMargins(34, 38, 34, 32)
+        left_lay.setContentsMargins(34, 34, 34, 32)
         left_lay.setSpacing(0)
 
-        badge = QLabel("H")
-        badge.setFixedSize(44, 44)
-        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        badge.setStyleSheet(
-            "background-color:#10B981; color:#FFFFFF; border-radius:10px; font-size:20px; font-weight:800;"
-        )
+        if os.path.exists(self._logo_path):
+            badge = QLabel()
+            badge.setFixedSize(68, 68)
+            badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            badge.setStyleSheet("background:transparent; border:none;")
+            pm = QPixmap(self._logo_path).scaled(
+                68, 68, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+            )
+            badge.setPixmap(pm)
+        else:
+            badge = QLabel("H")
+            badge.setFixedSize(44, 44)
+            badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            badge.setStyleSheet(
+                "background-color:#10B981; color:#FFFFFF; border-radius:10px; font-size:20px; font-weight:800;"
+            )
         left_lay.addWidget(badge)
-        left_lay.addSpacing(22)
+        left_lay.addSpacing(18)
 
         app_name = QLabel("HSTU Lab Monitor")
         app_name.setFont(QFont("Segoe UI", 18, QFont.Weight.Bold))
