@@ -12,12 +12,13 @@ from datetime import datetime
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from PyQt6.QtCore import QObject, QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PyQt6.QtCore import QBuffer, QByteArray, QIODevice, QObject, QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor, QFont, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QComboBox,
+    QFileDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -34,7 +35,8 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from config import DEFAULT_BLOCKED_SITES, SERVER_IP, SERVER_PORT, SERVER_TITLE, VERSION
+from auth import get_admin_profile, update_admin_avatar, update_admin_profile
+from config import DEFAULT_BLOCKED_SITES, SERVER_IP, SERVER_PORT, SERVER_TITLE, VERSION, resource_path
 from server_backend import BrowserBlockerBackend, DatabaseManager, LabServer
 
 
@@ -108,10 +110,20 @@ QLabel#OnlinePill {
     padding: 4px 12px;
 }
 
-QFrame#AdminPill {
+QPushButton#AdminPill {
     background-color: #F8FAFC;
+    color: #0F172A;
     border: 1px solid #E2E8F0;
     border-radius: 6px;
+    padding: 0 10px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+QPushButton#AdminPill:hover {
+    background-color: #F0FDF4;
+    border-color: #059669;
+    color: #047857;
 }
 
 /* ── Left Sidebar ───────────────────────────────────────── */
@@ -191,12 +203,6 @@ QLabel#PageTitle {
     color: #0F172A;
 }
 
-QLabel#PageSubtitle {
-    font-size: 13px;
-    font-weight: 400;
-    color: #64748B;
-}
-
 QLabel#SectionTitle {
     font-size: 14px;
     font-weight: 600;
@@ -219,6 +225,13 @@ QFrame#Divider {
     background-color: #F1F5F9;
     min-height: 1px;
     max-height: 1px;
+    border: none;
+}
+
+QFrame#VDivider {
+    background-color: #E2E8F0;
+    min-width: 1px;
+    max-width: 1px;
     border: none;
 }
 
@@ -384,6 +397,12 @@ QPushButton#DangerOutlineBtn:hover {
     border-color: #EF4444;
 }
 
+QPushButton#DangerOutlineBtn:disabled {
+    background-color: #F8FAFC;
+    color: #94A3B8;
+    border-color: #E2E8F0;
+}
+
 /* ── Slim Scrollbar & StatusBar ─────────────────────────── */
 QScrollBar:vertical {
     background: transparent;
@@ -444,6 +463,9 @@ def make_vector_icon(name, color_hex="#FFFFFF", size=18):
         p.drawRoundedRect(QRectF(2 * u, 3 * u, 16 * u, 11 * u), 1.8 * u, 1.8 * u)
         p.drawLine(QPointF(10 * u, 14 * u), QPointF(10 * u, 17 * u))
         p.drawLine(QPointF(6.5 * u, 17 * u), QPointF(13.5 * u, 17 * u))
+    elif name == "power":
+        p.drawLine(QPointF(10 * u, 2.8 * u), QPointF(10 * u, 9.5 * u))
+        p.drawArc(QRectF(3.5 * u, 4.2 * u, 13 * u, 13 * u), 130 * 16, 280 * 16)
     elif name == "globe":
         p.drawEllipse(QRectF(2.5 * u, 2.5 * u, 15 * u, 15 * u))
         p.drawEllipse(QRectF(6.5 * u, 2.5 * u, 7 * u, 15 * u))
@@ -478,6 +500,10 @@ def make_vector_icon(name, color_hex="#FFFFFF", size=18):
         p.drawEllipse(QRectF(7 * u, 7 * u, 6 * u, 6 * u))
         for dx, dy in ((0, -6), (0, 6), (-6, 0), (6, 0), (-4.2, -4.2), (4.2, 4.2), (-4.2, 4.2), (4.2, -4.2)):
             p.drawLine(QPointF((10 + dx * 0.72) * u, (10 + dy * 0.72) * u), QPointF((10 + dx) * u, (10 + dy) * u))
+    elif name == "info":
+        p.drawEllipse(QRectF(2.8 * u, 2.8 * u, 14.4 * u, 14.4 * u))
+        p.drawLine(QPointF(10 * u, 9.2 * u), QPointF(10 * u, 14.2 * u))
+        p.drawPoint(QPointF(10 * u, 6.4 * u))
     elif name == "logout":
         p.drawLine(QPointF(10 * u, 3 * u), QPointF(4 * u, 3 * u))
         p.drawLine(QPointF(4 * u, 3 * u), QPointF(4 * u, 17 * u))
@@ -564,48 +590,125 @@ def _wrap_cell_button(btn):
 
 
 # ══════════════════════════════════════════════════════════════
-# HELPER COMPONENTS & STAT CARDS
+# HELPER COMPONENTS, AVATAR & METRIC STRIP
 # ══════════════════════════════════════════════════════════════
 
-class StatCard(QFrame):
-    """Clean Modern Metric Card Widget."""
+def make_circular_avatar(avatar_bytes, size=96, fallback_name="Admin"):
+    """Render a crisp circular QPixmap from image bytes, or clean initial monogram fallback."""
+    pm = QPixmap(size, size)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
 
-    def __init__(self, title, value, color="#059669", icon_name="desktop", bg_accent="#ECFDF5"):
+    inset = 1.5 if size >= 48 else 0.5
+    circle_rect = QRectF(inset, inset, size - 2 * inset, size - 2 * inset)
+    clip = QPainterPath()
+    clip.addEllipse(circle_rect)
+
+    src_img = QImage()
+    has_img = bool(avatar_bytes) and src_img.loadFromData(avatar_bytes)
+    if has_img and not src_img.isNull():
+        side = min(src_img.width(), src_img.height())
+        cropped = src_img.copy(
+            (src_img.width() - side) // 2,
+            (src_img.height() - side) // 2,
+            side,
+            side,
+        )
+        scaled = cropped.scaled(
+            size, size, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation
+        )
+        p.save()
+        p.setClipPath(clip)
+        p.drawImage(0, 0, scaled)
+        p.restore()
+        pen = QPen(QColor("#CBD5E1"))
+        pen.setWidthF(1.5 if size >= 48 else 1.0)
+        p.setPen(pen)
+        p.drawEllipse(circle_rect)
+    else:
+        p.fillPath(clip, QColor("#ECFDF5"))
+        pen = QPen(QColor("#A7F3D0"))
+        pen.setWidthF(1.5 if size >= 48 else 1.0)
+        p.setPen(pen)
+        p.drawEllipse(circle_rect)
+
+        parts = [w for w in (fallback_name or "A").strip().split() if w]
+        initials = (parts[0][0] + parts[-1][0]).upper() if len(parts) >= 2 else (parts[0][0].upper() if parts else "A")
+        font = QFont("Segoe UI", max(int(size * 0.34), 8), QFont.Weight.Bold)
+        p.setFont(font)
+        p.setPen(QColor("#059669"))
+        p.drawText(circle_rect, Qt.AlignmentFlag.AlignCenter, initials)
+
+    p.end()
+    return pm
+
+
+def image_file_to_png_bytes(file_path, size=256):
+    """Load an image file, center-crop to square, resize to 256x256, and encode as PNG bytes."""
+    img = QImage(file_path)
+    if img.isNull():
+        return None
+    side = min(img.width(), img.height())
+    cropped = img.copy(
+        (img.width() - side) // 2,
+        (img.height() - side) // 2,
+        side,
+        side,
+    )
+    scaled = cropped.scaled(
+        size, size, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation
+    )
+    ba = QByteArray()
+    buf = QBuffer(ba)
+    buf.open(QIODevice.OpenModeFlag.WriteOnly)
+    ok = scaled.save(buf, "PNG")
+    buf.close()
+    return bytes(ba.data()) if ok else None
+
+
+class MetricCell(QWidget):
+    """Single compact metric column inside the single-row Dashboard summary strip."""
+
+    def __init__(self, title, value, color="#059669", icon_name=None, bg_accent=None, status_dot=False):
         super().__init__()
-        self.setObjectName("Card")
-        self.setMinimumHeight(88)
+        self.setStyleSheet("background: transparent; border: none;")
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(16, 12, 16, 12)
+        lay.setSpacing(5)
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(18, 14, 18, 14)
-        layout.setSpacing(12)
+        title_lbl = QLabel(title)
+        title_lbl.setStyleSheet("font-size:12px; font-weight:500; color:#64748B;")
 
-        info_lay = QVBoxLayout()
-        info_lay.setSpacing(4)
+        val_row = QHBoxLayout()
+        val_row.setContentsMargins(0, 0, 0, 0)
+        val_row.setSpacing(8)
 
-        title_label = QLabel(title.upper())
-        title_label.setStyleSheet("font-size:11px; font-weight:600; color:#64748B; letter-spacing:0.4px;")
+        if status_dot:
+            dot = QLabel("●")
+            dot.setStyleSheet(f"font-size:12px; color:{color};")
+            val_row.addWidget(dot, alignment=Qt.AlignmentFlag.AlignVCenter)
 
         self.value_label = QLabel(str(value))
-        self.value_label.setStyleSheet(f"font-size:24px; font-weight:700; color:{color};")
+        self.value_label.setStyleSheet(f"font-size:22px; font-weight:700; color:{color};")
+        val_row.addWidget(self.value_label, alignment=Qt.AlignmentFlag.AlignVCenter)
 
-        info_lay.addWidget(title_label)
-        info_lay.addWidget(self.value_label)
+        if icon_name and bg_accent:
+            badge = QFrame()
+            badge.setFixedSize(26, 26)
+            badge.setStyleSheet(f"QFrame {{ background-color: {bg_accent}; border-radius: 6px; border: none; }}")
+            b_lay = QVBoxLayout(badge)
+            b_lay.setContentsMargins(0, 0, 0, 0)
+            ico_lbl = QLabel()
+            ico_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            ico_lbl.setPixmap(make_vector_icon(icon_name, color, 15).pixmap(15, 15))
+            b_lay.addWidget(ico_lbl)
+            val_row.addWidget(badge, alignment=Qt.AlignmentFlag.AlignVCenter)
 
-        icon_box = QFrame()
-        icon_box.setFixedSize(40, 40)
-        icon_box.setStyleSheet(
-            f"QFrame {{ background-color: {bg_accent}; border-radius: 10px; border: none; }}"
-        )
-        icon_lay = QVBoxLayout(icon_box)
-        icon_lay.setContentsMargins(0, 0, 0, 0)
-        icon_lbl = QLabel()
-        icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        icon_lbl.setPixmap(make_vector_icon(icon_name, color, 20).pixmap(20, 20))
-        icon_lay.addWidget(icon_lbl)
-
-        layout.addLayout(info_lay)
-        layout.addStretch()
-        layout.addWidget(icon_box, alignment=Qt.AlignmentFlag.AlignVCenter)
+        val_row.addStretch()
+        lay.addWidget(title_lbl)
+        lay.addLayout(val_row)
 
     def update_value(self, value):
         self.value_label.setText(str(value))
@@ -614,9 +717,12 @@ class StatCard(QFrame):
 class TopBarWidget(QFrame):
     """Clean Modern Header Bar."""
 
-    def __init__(self, admin_name="Admin"):
+    profile_clicked = pyqtSignal()
+
+    def __init__(self, admin_info=None):
         super().__init__()
         self.setObjectName("TopBar")
+        admin_info = admin_info or {"full_name": "Admin"}
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(24, 0, 24, 0)
@@ -641,27 +747,33 @@ class TopBarWidget(QFrame):
         self.lbl_clock.setObjectName("ClockBadge")
         self.lbl_clock.setFixedHeight(28)
 
-        admin_pill = QFrame()
-        admin_pill.setObjectName("AdminPill")
-        admin_pill.setFixedHeight(28)
-        admin_lay = QHBoxLayout(admin_pill)
-        admin_lay.setContentsMargins(10, 0, 10, 0)
-        admin_lay.setSpacing(6)
-        user_ico = QLabel()
-        user_ico.setPixmap(make_vector_icon("user", "#475569", 14).pixmap(14, 14))
-        lbl_admin = QLabel(admin_name)
-        lbl_admin.setStyleSheet("font-size:12px; font-weight:600; color:#0F172A;")
-        admin_lay.addWidget(user_ico)
-        admin_lay.addWidget(lbl_admin)
+        self.btn_admin = QPushButton()
+        self.btn_admin.setObjectName("AdminPill")
+        self.btn_admin.setFixedHeight(30)
+        self.btn_admin.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_admin.clicked.connect(self.profile_clicked.emit)
+        self.update_admin(admin_info)
 
         layout.addWidget(self.lbl_status, alignment=Qt.AlignmentFlag.AlignVCenter)
         layout.addWidget(self.lbl_clock, alignment=Qt.AlignmentFlag.AlignVCenter)
-        layout.addWidget(admin_pill, alignment=Qt.AlignmentFlag.AlignVCenter)
+        layout.addWidget(self.btn_admin, alignment=Qt.AlignmentFlag.AlignVCenter)
 
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._update_clock)
         self.timer.start(1000)
         self._update_clock()
+
+    def update_admin(self, admin_info):
+        name = (admin_info or {}).get("full_name", "Admin")
+        avatar = (admin_info or {}).get("avatar")
+        self.btn_admin.setText(f"  {name}")
+        if avatar:
+            pm = make_circular_avatar(avatar, size=20, fallback_name=name)
+            self.btn_admin.setIcon(QIcon(pm))
+            self.btn_admin.setIconSize(QSize(20, 20))
+        else:
+            self.btn_admin.setIcon(make_vector_icon("user", "#475569", 14))
+            self.btn_admin.setIconSize(QSize(14, 14))
 
     def _update_clock(self):
         now_str = datetime.now().strftime("%I:%M %p  |  %d %b %Y")
@@ -693,32 +805,41 @@ class DashboardPage(QWidget):
         layout.setContentsMargins(24, 20, 24, 20)
         layout.setSpacing(16)
 
-        header = QVBoxLayout()
-        header.setSpacing(3)
-        title = QLabel(f"Welcome back, {self.admin_info.get('full_name', 'Admin')}")
-        title.setObjectName("PageTitle")
-        subtitle = QLabel("Real-time overview of lab workstations, network policies, and security alerts.")
-        subtitle.setObjectName("PageSubtitle")
-        header.addWidget(title)
-        header.addWidget(subtitle)
-        layout.addLayout(header)
+        self.title_label = QLabel(f"Welcome back, {self.admin_info.get('full_name', 'Admin')}")
+        self.title_label.setObjectName("PageTitle")
+        layout.addWidget(self.title_label)
 
-        grid = QGridLayout()
-        grid.setSpacing(14)
-        self.stat_total = StatCard("Total Registered PCs", "0", "#0284C7", "desktop", "#E0F2FE")
-        self.stat_online = StatCard("Online Computers", "0", "#059669", "activity", "#ECFDF5")
-        self.stat_offline = StatCard("Offline Computers", "0", "#64748B", "offline", "#F1F5F9")
-        self.stat_blocker = StatCard("Blocked Websites", "0", "#DC2626", "globe", "#FEF2F2")
-        self.stat_usb = StatCard("USB Detection Events", "0", "#D97706", "shield", "#FEF3C7")
-        self.stat_session = StatCard("Server Status", "Active", "#059669", "lock", "#ECFDF5")
+        # Single-row horizontal metrics bar (exact theme colors preserved)
+        strip_card = QFrame()
+        strip_card.setObjectName("Card")
+        strip_lay = QHBoxLayout(strip_card)
+        strip_lay.setContentsMargins(6, 4, 6, 4)
+        strip_lay.setSpacing(0)
 
-        grid.addWidget(self.stat_total, 0, 0)
-        grid.addWidget(self.stat_online, 0, 1)
-        grid.addWidget(self.stat_offline, 0, 2)
-        grid.addWidget(self.stat_blocker, 1, 0)
-        grid.addWidget(self.stat_usb, 1, 1)
-        grid.addWidget(self.stat_session, 1, 2)
-        layout.addLayout(grid)
+        self.stat_total = MetricCell("Total Registered PCs", "0", "#0284C7")
+        self.stat_online = MetricCell("Online Computers", "0", "#059669", icon_name="activity", bg_accent="#ECFDF5")
+        self.stat_offline = MetricCell("Offline Computers", "0", "#64748B")
+        self.stat_blocker = MetricCell("Blocked Websites", "0", "#DC2626")
+        self.stat_usb = MetricCell("USB Detection Events", "0", "#D97706")
+        self.stat_session = MetricCell("Server Status", "Active", "#059669", status_dot=True)
+
+        cells = (
+            self.stat_total,
+            self.stat_online,
+            self.stat_offline,
+            self.stat_blocker,
+            self.stat_usb,
+            self.stat_session,
+        )
+        for idx, cell in enumerate(cells):
+            if idx > 0:
+                vdiv = QFrame()
+                vdiv.setObjectName("VDivider")
+                vdiv.setFixedSize(1, 44)
+                strip_lay.addWidget(vdiv, alignment=Qt.AlignmentFlag.AlignVCenter)
+            strip_lay.addWidget(cell, stretch=1)
+
+        layout.addWidget(strip_card)
 
         table_card = QFrame()
         table_card.setObjectName("Card")
@@ -736,6 +857,9 @@ class DashboardPage(QWidget):
         _configure_table(self.dash_table)
         card_lay.addWidget(self.dash_table)
         layout.addWidget(table_card)
+
+    def update_admin_name(self, full_name):
+        self.title_label.setText(f"Welcome back, {full_name or 'Admin'}")
 
     def update_data(self, client_rows, connected_set, blocked_sites_count=0, usb_count=0):
         total = len(client_rows)
@@ -812,15 +936,9 @@ class BrowserBlockerPage(QWidget):
         layout.setContentsMargins(24, 20, 24, 20)
         layout.setSpacing(14)
 
-        header = QVBoxLayout()
-        header.setSpacing(3)
         title = QLabel("Browser and Website Control")
         title.setObjectName("PageTitle")
-        subtitle = QLabel("Control web browser access and enforce domain-level restrictions across lab PCs.")
-        subtitle.setObjectName("PageSubtitle")
-        header.addWidget(title)
-        header.addWidget(subtitle)
-        layout.addLayout(header)
+        layout.addWidget(title)
 
         # Active Connected Computers Card
         active_card = QFrame()
@@ -887,14 +1005,8 @@ class BrowserBlockerPage(QWidget):
         card_lay.setContentsMargins(14, 10, 14, 10)
         card_lay.setSpacing(12)
 
-        status_col = QVBoxLayout()
-        status_col.setSpacing(2)
         self.lbl_browser_status = QLabel("Web Browsers: Unblocked (ALL)")
         self.lbl_browser_status.setStyleSheet("font-weight:600; font-size:13px; color:#059669;")
-        helper_lbl = QLabel("Controls web browsers only (Chrome, Edge, Opera, Firefox, Brave).")
-        helper_lbl.setStyleSheet("font-size:11px; color:#64748B;")
-        status_col.addWidget(self.lbl_browser_status)
-        status_col.addWidget(helper_lbl)
 
         self.btn_toggle_browser = QPushButton("Block All Browsers")
         self.btn_toggle_browser.setObjectName("DangerBtn")
@@ -903,7 +1015,7 @@ class BrowserBlockerPage(QWidget):
         self.btn_toggle_browser.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_toggle_browser.clicked.connect(self._on_toggle_full_browser_clicked)
 
-        card_lay.addLayout(status_col)
+        card_lay.addWidget(self.lbl_browser_status)
         card_lay.addStretch()
         card_lay.addWidget(self.btn_toggle_browser)
         group_layout.addWidget(browser_card)
@@ -1124,12 +1236,13 @@ class BrowserBlockerPage(QWidget):
 
 
 class PowerPage(QWidget):
-    """Remote PC Management Page."""
+    """Remote Power Control Page."""
 
-    def __init__(self, shutdown_callback, refresh_callback):
+    def __init__(self, shutdown_callback, shutdown_all_callback, refresh_callback):
         super().__init__()
         self.setObjectName("PageCanvas")
         self.shutdown_cb = shutdown_callback
+        self.shutdown_all_cb = shutdown_all_callback
         self.refresh_cb = refresh_callback
         self._last_structure = None
         self._build_ui()
@@ -1139,14 +1252,20 @@ class PowerPage(QWidget):
         layout.setContentsMargins(24, 20, 24, 20)
         layout.setSpacing(16)
 
-        header = QVBoxLayout()
-        header.setSpacing(3)
-        title = QLabel("PC Management")
+        header = QHBoxLayout()
+        title = QLabel("Power Control")
         title.setObjectName("PageTitle")
-        subtitle = QLabel("Monitor connected lab workstations and manage remote shutdown commands.")
-        subtitle.setObjectName("PageSubtitle")
         header.addWidget(title)
-        header.addWidget(subtitle)
+        header.addStretch()
+
+        self.btn_shutdown_all = QPushButton("Shut Down All")
+        self.btn_shutdown_all.setObjectName("DangerBtn")
+        self.btn_shutdown_all.setFixedHeight(36)
+        self.btn_shutdown_all.setMinimumWidth(140)
+        self.btn_shutdown_all.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_shutdown_all.setEnabled(False)
+        self.btn_shutdown_all.clicked.connect(self.shutdown_all_cb)
+        header.addWidget(self.btn_shutdown_all)
         layout.addLayout(header)
 
         card = QFrame()
@@ -1171,6 +1290,7 @@ class PowerPage(QWidget):
         layout.addWidget(card)
 
     def update_data(self, client_rows, connected_set):
+        self.btn_shutdown_all.setEnabled(len(connected_set) > 0)
         structure = tuple(
             ((r.get("pc_name") or "Unknown"), (r.get("pc_name") or "Unknown") in connected_set)
             for r in client_rows
@@ -1237,15 +1357,9 @@ class PendrivePage(QWidget):
         layout.setContentsMargins(24, 20, 24, 20)
         layout.setSpacing(16)
 
-        header = QVBoxLayout()
-        header.setSpacing(3)
         title = QLabel("USB Security Control")
         title.setObjectName("PageTitle")
-        sub = QLabel("Real-time audit trail of removable USB drives connected to lab workstations.")
-        sub.setObjectName("PageSubtitle")
-        header.addWidget(title)
-        header.addWidget(sub)
-        layout.addLayout(header)
+        layout.addWidget(title)
 
         card = QFrame()
         card.setObjectName("Card")
@@ -1320,15 +1434,9 @@ class MessagesPage(QWidget):
         layout.setContentsMargins(24, 20, 24, 20)
         layout.setSpacing(16)
 
-        header = QVBoxLayout()
-        header.setSpacing(3)
         title = QLabel("Messages and Announcements")
         title.setObjectName("PageTitle")
-        subtitle = QLabel("Broadcast announcements to connected student workstations and review message history.")
-        subtitle.setObjectName("PageSubtitle")
-        header.addWidget(title)
-        header.addWidget(subtitle)
-        layout.addLayout(header)
+        layout.addWidget(title)
 
         send_card = QFrame()
         send_card.setObjectName("Card")
@@ -1416,15 +1524,9 @@ class LogsPage(QWidget):
         layout.setContentsMargins(24, 20, 24, 20)
         layout.setSpacing(16)
 
-        header = QVBoxLayout()
-        header.setSpacing(3)
         title = QLabel("Activity Logs")
         title.setObjectName("PageTitle")
-        subtitle = QLabel("System audit trail of connections, security policies, and administrative actions.")
-        subtitle.setObjectName("PageSubtitle")
-        header.addWidget(title)
-        header.addWidget(subtitle)
-        layout.addLayout(header)
+        layout.addWidget(title)
 
         card = QFrame()
         card.setObjectName("Card")
@@ -1464,8 +1566,308 @@ class LogsPage(QWidget):
                 self.logs_table.setItem(row_idx, col_idx, item)
 
 
-class SettingsPage(QWidget):
-    """System Settings and Information Page."""
+class ProfilePage(QWidget):
+    """Admin Profile Management Page (photo upload and profile editing)."""
+
+    profile_updated = pyqtSignal(dict)
+
+    def __init__(self, admin_info):
+        super().__init__()
+        self.setObjectName("PageCanvas")
+        self.admin_info = dict(admin_info or {})
+        self._build_ui()
+        self._populate()
+
+    @staticmethod
+    def _field_label(text):
+        lbl = QLabel(text)
+        lbl.setStyleSheet("color:#475569; font-size:12px; font-weight:600;")
+        return lbl
+
+    def _build_ui(self):
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(16)
+
+        title = QLabel("Admin Profile")
+        title.setObjectName("PageTitle")
+        layout.addWidget(title)
+
+        content_row = QHBoxLayout()
+        content_row.setSpacing(16)
+
+        # Left Card: Profile Photo & Summary
+        left_card = QFrame()
+        left_card.setObjectName("Card")
+        left_card.setFixedWidth(290)
+        l_lay = QVBoxLayout(left_card)
+        l_lay.setContentsMargins(22, 24, 22, 22)
+        l_lay.setSpacing(10)
+
+        self.avatar_lbl = QLabel()
+        self.avatar_lbl.setFixedSize(116, 116)
+        self.avatar_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        l_lay.addWidget(self.avatar_lbl, alignment=Qt.AlignmentFlag.AlignHCenter)
+        l_lay.addSpacing(4)
+
+        self.lbl_name = QLabel("Admin")
+        self.lbl_name.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_name.setStyleSheet("font-size:16px; font-weight:700; color:#0F172A;")
+        self.lbl_name.setWordWrap(True)
+
+        self.lbl_handle = QLabel("@admin")
+        self.lbl_handle.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_handle.setStyleSheet("font-size:12px; font-weight:500; color:#64748B;")
+
+        self.lbl_role = QLabel("")
+        self.lbl_role.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_role.setStyleSheet("font-size:12px; font-weight:600; color:#059669;")
+        self.lbl_role.setWordWrap(True)
+
+        l_lay.addWidget(self.lbl_name)
+        l_lay.addWidget(self.lbl_handle)
+        l_lay.addWidget(self.lbl_role)
+        l_lay.addSpacing(10)
+
+        self.btn_upload = QPushButton("Upload Photo")
+        self.btn_upload.setObjectName("PrimaryBtn")
+        self.btn_upload.setFixedHeight(38)
+        self.btn_upload.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_upload.clicked.connect(self._on_upload_photo)
+
+        self.btn_remove = QPushButton("Remove Photo")
+        self.btn_remove.setObjectName("DangerOutlineBtn")
+        self.btn_remove.setFixedHeight(36)
+        self.btn_remove.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_remove.clicked.connect(self._on_remove_photo)
+
+        l_lay.addWidget(self.btn_upload)
+        l_lay.addWidget(self.btn_remove)
+        l_lay.addStretch()
+
+        # Right Card: Editable Details & Password
+        right_card = QFrame()
+        right_card.setObjectName("Card")
+        r_lay = QVBoxLayout(right_card)
+        r_lay.setContentsMargins(22, 20, 22, 20)
+        r_lay.setSpacing(14)
+
+        sec_details = QLabel("Profile Details")
+        sec_details.setObjectName("SectionTitle")
+        r_lay.addWidget(sec_details)
+
+        form_grid = QGridLayout()
+        form_grid.setHorizontalSpacing(14)
+        form_grid.setVerticalSpacing(10)
+
+        self.inp_full_name = QLineEdit()
+        self.inp_full_name.setFixedHeight(38)
+        self.inp_full_name.setPlaceholderText("Full Name")
+
+        self.inp_username = QLineEdit()
+        self.inp_username.setFixedHeight(38)
+        self.inp_username.setPlaceholderText("Username")
+
+        self.inp_designation = QLineEdit()
+        self.inp_designation.setFixedHeight(38)
+        self.inp_designation.setPlaceholderText("e.g. Lab Instructor")
+
+        self.inp_department = QLineEdit()
+        self.inp_department.setFixedHeight(38)
+        self.inp_department.setPlaceholderText("Department of CSE")
+
+        self.inp_email = QLineEdit()
+        self.inp_email.setFixedHeight(38)
+        self.inp_email.setPlaceholderText("name@hstu.ac.bd")
+
+        self.inp_phone = QLineEdit()
+        self.inp_phone.setFixedHeight(38)
+        self.inp_phone.setPlaceholderText("Phone Number")
+
+        form_grid.addWidget(self._field_label("Full Name"), 0, 0)
+        form_grid.addWidget(self._field_label("Username"), 0, 1)
+        form_grid.addWidget(self.inp_full_name, 1, 0)
+        form_grid.addWidget(self.inp_username, 1, 1)
+
+        form_grid.addWidget(self._field_label("Designation"), 2, 0)
+        form_grid.addWidget(self._field_label("Department"), 2, 1)
+        form_grid.addWidget(self.inp_designation, 3, 0)
+        form_grid.addWidget(self.inp_department, 3, 1)
+
+        form_grid.addWidget(self._field_label("Email"), 4, 0)
+        form_grid.addWidget(self._field_label("Phone"), 4, 1)
+        form_grid.addWidget(self.inp_email, 5, 0)
+        form_grid.addWidget(self.inp_phone, 5, 1)
+        r_lay.addLayout(form_grid)
+
+        div = QFrame()
+        div.setObjectName("Divider")
+        r_lay.addWidget(div)
+
+        sec_pw = QLabel("Change Password")
+        sec_pw.setObjectName("SectionTitle")
+        r_lay.addWidget(sec_pw)
+
+        pw_grid = QGridLayout()
+        pw_grid.setHorizontalSpacing(14)
+        pw_grid.setVerticalSpacing(8)
+
+        self.inp_cur_pw = QLineEdit()
+        self.inp_cur_pw.setFixedHeight(38)
+        self.inp_cur_pw.setEchoMode(QLineEdit.EchoMode.Password)
+        self.inp_cur_pw.setPlaceholderText("Current password")
+
+        self.inp_new_pw = QLineEdit()
+        self.inp_new_pw.setFixedHeight(38)
+        self.inp_new_pw.setEchoMode(QLineEdit.EchoMode.Password)
+        self.inp_new_pw.setPlaceholderText("New password")
+
+        self.inp_confirm_pw = QLineEdit()
+        self.inp_confirm_pw.setFixedHeight(38)
+        self.inp_confirm_pw.setEchoMode(QLineEdit.EchoMode.Password)
+        self.inp_confirm_pw.setPlaceholderText("Confirm new password")
+
+        pw_grid.addWidget(self._field_label("Current Password"), 0, 0)
+        pw_grid.addWidget(self._field_label("New Password"), 0, 1)
+        pw_grid.addWidget(self._field_label("Confirm Password"), 0, 2)
+        pw_grid.addWidget(self.inp_cur_pw, 1, 0)
+        pw_grid.addWidget(self.inp_new_pw, 1, 1)
+        pw_grid.addWidget(self.inp_confirm_pw, 1, 2)
+        r_lay.addLayout(pw_grid)
+
+        self.status_banner = QLabel()
+        self.status_banner.setWordWrap(True)
+        self.status_banner.hide()
+        r_lay.addWidget(self.status_banner)
+
+        action_row = QHBoxLayout()
+        action_row.addStretch()
+        self.btn_save = QPushButton("Save Changes")
+        self.btn_save.setObjectName("PrimaryBtn")
+        self.btn_save.setFixedHeight(38)
+        self.btn_save.setMinimumWidth(140)
+        self.btn_save.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_save.clicked.connect(self._on_save_profile)
+        action_row.addWidget(self.btn_save)
+        r_lay.addLayout(action_row)
+        r_lay.addStretch()
+
+        content_row.addWidget(left_card)
+        content_row.addWidget(right_card, stretch=1)
+        layout.addLayout(content_row)
+        layout.addStretch()
+
+    def _show_status(self, ok, msg):
+        self.status_banner.setText(msg)
+        if ok:
+            self.status_banner.setStyleSheet(
+                "color:#047857; font-size:12px; font-weight:500;"
+                "background:#ECFDF5; border:1px solid #A7F3D0; border-radius:6px; padding:8px 12px;"
+            )
+        else:
+            self.status_banner.setStyleSheet(
+                "color:#B91C1C; font-size:12px; font-weight:500;"
+                "background:#FEF2F2; border:1px solid #FECACA; border-radius:6px; padding:8px 12px;"
+            )
+        self.status_banner.show()
+
+    def _populate(self):
+        name = self.admin_info.get("full_name") or "Admin"
+        username = self.admin_info.get("username") or ""
+        designation = self.admin_info.get("designation") or ""
+        department = self.admin_info.get("department") or "Department of CSE"
+        email = self.admin_info.get("email") or ""
+        phone = self.admin_info.get("phone") or ""
+        avatar = self.admin_info.get("avatar")
+
+        self.avatar_lbl.setPixmap(make_circular_avatar(avatar, size=112, fallback_name=name))
+        self.lbl_name.setText(name)
+        self.lbl_handle.setText(f"@{username}" if username else "")
+        self.lbl_role.setText(designation if designation else department)
+        self.btn_remove.setEnabled(bool(avatar))
+
+        self.inp_full_name.setText(name)
+        self.inp_username.setText(username)
+        self.inp_designation.setText(designation)
+        self.inp_department.setText(department)
+        self.inp_email.setText(email)
+        self.inp_phone.setText(phone)
+
+    def _on_upload_photo(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Select Profile Picture",
+            "",
+            "Images (*.png *.jpg *.jpeg *.webp *.bmp)",
+        )
+        if not path:
+            return
+        png_bytes = image_file_to_png_bytes(path, size=256)
+        if not png_bytes:
+            self._show_status(False, "Could not read the selected image file.")
+            return
+
+        admin_id = self.admin_info.get("id")
+        if admin_id:
+            ok, msg = update_admin_avatar(admin_id, png_bytes)
+            if not ok:
+                self._show_status(False, msg)
+                return
+        self.admin_info["avatar"] = png_bytes
+        self._populate()
+        self._show_status(True, "Profile photo updated.")
+        self.profile_updated.emit(dict(self.admin_info))
+
+    def _on_remove_photo(self):
+        admin_id = self.admin_info.get("id")
+        if admin_id:
+            ok, msg = update_admin_avatar(admin_id, None)
+            if not ok:
+                self._show_status(False, msg)
+                return
+        self.admin_info["avatar"] = None
+        self._populate()
+        self._show_status(True, "Profile photo removed.")
+        self.profile_updated.emit(dict(self.admin_info))
+
+    def _on_save_profile(self):
+        self.status_banner.hide()
+        new_pw = self.inp_new_pw.text()
+        confirm_pw = self.inp_confirm_pw.text()
+        if new_pw and new_pw != confirm_pw:
+            self._show_status(False, "New password and confirmation do not match.")
+            return
+
+        admin_id = self.admin_info.get("id")
+        if not admin_id:
+            self._show_status(False, "Sign in with a registered admin account to save changes.")
+            return
+
+        ok, msg, updated = update_admin_profile(
+            admin_id=admin_id,
+            full_name=self.inp_full_name.text(),
+            username=self.inp_username.text(),
+            email=self.inp_email.text(),
+            designation=self.inp_designation.text(),
+            department=self.inp_department.text(),
+            phone=self.inp_phone.text(),
+            current_password=self.inp_cur_pw.text(),
+            new_password=new_pw,
+        )
+        if ok:
+            self.admin_info.update(updated)
+            self.inp_cur_pw.clear()
+            self.inp_new_pw.clear()
+            self.inp_confirm_pw.clear()
+            self._populate()
+            self._show_status(True, msg)
+            self.profile_updated.emit(dict(self.admin_info))
+        else:
+            self._show_status(False, msg)
+
+
+class InfoPage(QWidget):
+    """System Information Page."""
 
     def __init__(self):
         super().__init__()
@@ -1477,15 +1879,9 @@ class SettingsPage(QWidget):
         layout.setContentsMargins(24, 20, 24, 20)
         layout.setSpacing(16)
 
-        header = QVBoxLayout()
-        header.setSpacing(3)
-        title = QLabel("Settings")
+        title = QLabel("Info")
         title.setObjectName("PageTitle")
-        subtitle = QLabel("System environment and server configuration details.")
-        subtitle.setObjectName("PageSubtitle")
-        header.addWidget(title)
-        header.addWidget(subtitle)
-        layout.addLayout(header)
+        layout.addWidget(title)
 
         box = QFrame()
         box.setObjectName("Card")
@@ -1501,7 +1897,7 @@ class SettingsPage(QWidget):
         info_items = [
             ("Institution", "Hajee Mohammad Danesh Science and Technology University (HSTU)"),
             ("Department", "Computer Science and Engineering (CSE)"),
-            ("Software Version", f"{VERSION}"),
+            ("Software Version", f"v{VERSION}"),
             ("Server IP Address", f"{SERVER_IP}"),
             ("Server Port", f"{SERVER_PORT}"),
             ("Database", "lab_monitor (MySQL)"),
@@ -1543,19 +1939,24 @@ class ServerWindow(QMainWindow):
 
     NAV_ITEMS = (
         ("Dashboard", "dashboard"),
-        ("PC Management", "desktop"),
+        ("Power Control", "power"),
         ("Browser Control", "globe"),
         ("USB Control", "shield"),
         ("Messages", "message"),
         ("Activity Logs", "logs"),
-        ("Settings", "settings"),
+        ("Admin Profile", "user"),
+        ("Info", "info"),
     )
 
     def __init__(self, admin_info=None):
         super().__init__()
-        self.admin_info = admin_info or {"full_name": "Admin"}
+        self.admin_info = dict(admin_info or {"full_name": "Admin"})
 
         self.db = DatabaseManager()
+        if self.admin_info.get("id"):
+            fresh = get_admin_profile(self.admin_info["id"])
+            if fresh:
+                self.admin_info.update(fresh)
         self.server = LabServer(db_manager=self.db)
         self.browser_blocker = BrowserBlockerBackend(db_manager=self.db, network_server=self.server)
 
@@ -1566,11 +1967,7 @@ class ServerWindow(QMainWindow):
         self.setWindowTitle(f"HSTU {SERVER_TITLE}")
         self.setMinimumSize(1200, 760)
         self.setStyleSheet(APP_STYLE)
-        self._logo_path = os.path.join(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "assets",
-            "hstu_lab_logo.png",
-        )
+        self._logo_path = resource_path(os.path.join("assets", "hstu_lab_logo.png"))
         if os.path.exists(self._logo_path):
             self.setWindowIcon(QIcon(self._logo_path))
         self._build_ui()
@@ -1661,17 +2058,24 @@ class ServerWindow(QMainWindow):
         right_vbox.setContentsMargins(0, 0, 0, 0)
         right_vbox.setSpacing(0)
 
-        self.topbar = TopBarWidget(admin_name=self.admin_info.get("full_name", "Admin"))
+        self.topbar = TopBarWidget(admin_info=self.admin_info)
+        self.topbar.profile_clicked.connect(lambda: self._show_page(6))
         right_vbox.addWidget(self.topbar)
 
         self.pages = QStackedWidget()
         self.page_dash = DashboardPage(admin_info=self.admin_info)
-        self.page_power = PowerPage(shutdown_callback=self._handle_shutdown, refresh_callback=self._refresh_all)
+        self.page_power = PowerPage(
+            shutdown_callback=self._handle_shutdown,
+            shutdown_all_callback=self._handle_shutdown_all,
+            refresh_callback=self._refresh_all,
+        )
         self.page_blocker = BrowserBlockerPage(blocker_backend=self.browser_blocker, db_manager=self.db)
         self.page_pendrive = PendrivePage(db_manager=self.db)
         self.page_messages = MessagesPage(broadcast_callback=self._send_broadcast)
         self.page_logs = LogsPage()
-        self.page_settings = SettingsPage()
+        self.page_profile = ProfilePage(admin_info=self.admin_info)
+        self.page_profile.profile_updated.connect(self._on_profile_updated)
+        self.page_info = InfoPage()
 
         self.pages.addWidget(self.page_dash)
         self.pages.addWidget(self.page_power)
@@ -1679,13 +2083,19 @@ class ServerWindow(QMainWindow):
         self.pages.addWidget(self.page_pendrive)
         self.pages.addWidget(self.page_messages)
         self.pages.addWidget(self.page_logs)
-        self.pages.addWidget(self.page_settings)
+        self.pages.addWidget(self.page_profile)
+        self.pages.addWidget(self.page_info)
 
         right_vbox.addWidget(self.pages)
 
         root_hbox.addWidget(self.sidebar)
         root_hbox.addWidget(right_col)
         self._show_page(0)
+
+    def _on_profile_updated(self, updated_info):
+        self.admin_info.update(updated_info)
+        self.topbar.update_admin(self.admin_info)
+        self.page_dash.update_admin_name(self.admin_info.get("full_name", "Admin"))
 
     def _create_menu_btn(self, text, icon_name):
         btn = QPushButton(f"  {text}")
@@ -1742,6 +2152,28 @@ class ServerWindow(QMainWindow):
             QMessageBox.information(self, "Shutdown Sent", f"Shutdown command sent to '{pc_name}'.")
         else:
             QMessageBox.warning(self, "Client Offline", f"Computer '{pc_name}' is not currently connected.")
+        self._refresh_all()
+
+    def _handle_shutdown_all(self):
+        connected = self.server.connected_names()
+        if not connected:
+            QMessageBox.warning(self, "No Clients Online", "No lab computers are currently connected.")
+            return
+
+        reply = QMessageBox.question(
+            self,
+            "Confirm Shut Down All",
+            f"Are you sure you want to shut down all {len(connected)} connected PC(s)?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+
+        sent = self.server.send_shutdown_all()
+        if sent:
+            QMessageBox.information(self, "Shutdown Sent", f"Shutdown command sent to {len(sent)} connected PC(s).")
+        else:
+            QMessageBox.warning(self, "Shutdown Failed", "Unable to reach any connected computers.")
         self._refresh_all()
 
     def _on_server_event(self, event, data):

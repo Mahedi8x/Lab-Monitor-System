@@ -27,7 +27,7 @@ from PyQt6.QtWidgets import (
 )
 
 from client_backend import LabClient
-from config import CLIENT_TITLE, SERVER_IP
+from config import CLIENT_TITLE, SERVER_IP, resource_path
 
 
 CLIENT_STYLE = """
@@ -159,11 +159,7 @@ class ClientUI(QWidget):
         self.setWindowTitle(f"HSTU {CLIENT_TITLE}")
         self.setMinimumSize(560, 600)
         self.setStyleSheet(CLIENT_STYLE)
-        logo_path = os.path.join(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "assets",
-            "hstu_lab_logo.png",
-        )
+        logo_path = resource_path(os.path.join("assets", "hstu_lab_logo.png"))
         if os.path.exists(logo_path):
             self.setWindowIcon(QIcon(logo_path))
 
@@ -460,6 +456,9 @@ class ClientApp:
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    _ico = resource_path(os.path.join("assets", "hstu_lab_logo.png"))
+    if os.path.exists(_ico):
+        app.setWindowIcon(QIcon(_ico))
     client_app = ClientApp()
     client_app.show()
     sys.exit(app.exec())

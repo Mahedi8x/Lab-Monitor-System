@@ -26,7 +26,7 @@ from PyQt6.QtWidgets import (
 )
 
 from auth import login_admin, register_admin
-from config import VERSION
+from config import VERSION, resource_path
 
 
 def _make_icon(name, color_hex="#64748B", size=16):
@@ -271,12 +271,8 @@ class LoginPanel(QWidget):
         title.setFont(QFont("Segoe UI", 19, QFont.Weight.Bold))
         title.setStyleSheet("color:#0F172A;")
 
-        subtitle = QLabel("Sign in to access the HSTU Lab Monitor dashboard.")
-        subtitle.setStyleSheet("color:#64748B; font-size:12px;")
-
         lay.addWidget(title)
-        lay.addWidget(subtitle)
-        lay.addSpacing(10)
+        lay.addSpacing(14)
 
         self.inp_user = ModernInput("Enter admin username", "user")
         self.inp_pass = ModernInput("Enter password", "lock", password=True)
@@ -356,12 +352,8 @@ class RegisterPanel(QWidget):
         title.setFont(QFont("Segoe UI", 19, QFont.Weight.Bold))
         title.setStyleSheet("color:#0F172A;")
 
-        subtitle = QLabel("Register a new administrator for HSTU CSE Lab Monitor.")
-        subtitle.setStyleSheet("color:#64748B; font-size:12px;")
-
         lay.addWidget(title)
-        lay.addWidget(subtitle)
-        lay.addSpacing(6)
+        lay.addSpacing(12)
 
         self.inp_name = ModernInput("Full Name (e.g. Asrad Sir)", "id")
         self.inp_user = ModernInput("Username (min 3 chars)", "user")
@@ -443,11 +435,7 @@ class LoginWindow(QWidget):
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
 
-        self._logo_path = os.path.join(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "assets",
-            "hstu_lab_logo.png",
-        )
+        self._logo_path = resource_path(os.path.join("assets", "hstu_lab_logo.png"))
         if os.path.exists(self._logo_path):
             self.setWindowIcon(QIcon(self._logo_path))
 
@@ -500,26 +488,6 @@ class LoginWindow(QWidget):
         left_lay.addWidget(tagline)
         left_lay.addStretch()
 
-        for feat in (
-            "Real-time Workstation Telemetry",
-            "Browser and Website Access Control",
-            "USB Storage Security Alerts",
-            "Broadcast Messaging and Audit Logs",
-        ):
-            row = QHBoxLayout()
-            row.setSpacing(8)
-            dot = QLabel("●")
-            dot.setStyleSheet("color:#10B981; font-size:8px; background:transparent;")
-            dot.setFixedWidth(12)
-            lbl = QLabel(feat)
-            lbl.setStyleSheet("color:#E2E8F0; font-size:12px; font-weight:500; background:transparent;")
-            row.addWidget(dot)
-            row.addWidget(lbl)
-            row.addStretch()
-            left_lay.addLayout(row)
-            left_lay.addSpacing(8)
-
-        left_lay.addSpacing(18)
         ver = QLabel(f"Version {VERSION}")
         ver.setStyleSheet("color:#64748B; font-size:11px; font-weight:600; background:transparent;")
         left_lay.addWidget(ver)
@@ -598,6 +566,9 @@ class LoginWindow(QWidget):
 def main():
     app = QApplication(sys.argv)
     app.setFont(QFont("Segoe UI", 10))
+    _ico = resource_path(os.path.join("assets", "hstu_lab_logo.png"))
+    if os.path.exists(_ico):
+        app.setWindowIcon(QIcon(_ico))
 
     win = LoginWindow()
     screen = app.primaryScreen().geometry()

@@ -40,6 +40,13 @@ from config import (
 )
 
 
+_SUBPROCESS_KWARGS = (
+    {"creationflags": subprocess.CREATE_NO_WINDOW}
+    if platform.system().lower() == "windows" and hasattr(subprocess, "CREATE_NO_WINDOW")
+    else {}
+)
+
+
 # ══════════════════════════════════════════════════════════════
 # 1. SYSTEM CONTROL (SHUTDOWN EXECUTION)
 # ══════════════════════════════════════════════════════════════
@@ -70,7 +77,7 @@ class SystemControl:
             return False, f"Unsupported OS: {platform.system()}"
 
         try:
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=10, **_SUBPROCESS_KWARGS)
             if res.returncode == 0:
                 return True, "Shutdown scheduled successfully"
             return False, res.stderr or "Shutdown command failed"
@@ -197,54 +204,34 @@ class WebsiteBlocker:
                 return True
 
             except PermissionError:
-                if final_content is not None:
-                    print("[Blocker] Direct write denied. Attempting elevated PowerShell write...")
-                    return self._elevated_write_hosts(final_content)
+                # Never spawn PowerShell/UAC permission prompts on student PCs;
+                # Layer 3 active browser enforcer remains active without admin rights.
+                print("[Blocker] Hosts write skipped (non-admin mode); active browser enforcement enabled.")
                 return False
             except Exception as e:
                 print(f"[Blocker Error] {e}")
                 return False
 
-    def _elevated_write_hosts(self, text_content):
-        """PowerShell admin fallback using a temp file to safely write multi-line hosts file."""
-        if platform.system().lower() != "windows":
-            return False
-        try:
-            import tempfile
-
-            tmp_path = os.path.join(tempfile.gettempdir(), "lab_monitor_hosts.tmp")
-            with open(tmp_path, "w", encoding="utf-8") as f:
-                f.write(text_content)
-
-            ps_cmd = (
-                f"Start-Process powershell -Verb RunAs -WindowStyle Hidden -Wait "
-                f"-ArgumentList '-NoProfile -Command Copy-Item -LiteralPath \"{tmp_path}\" "
-                f"-Destination \"{self.hosts_path}\" -Force'"
-            )
-            subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], capture_output=True, timeout=10)
-            self._flush_dns()
-            return True
-        except Exception as e:
-            print(f"[Blocker] Elevated write error: {e}")
-            return False
-
     @staticmethod
     def _disable_browser_doh():
-        """Disable Chrome & Edge Secure DNS (DoH) via Windows Registry policy."""
+        """Disable Chrome & Edge Secure DNS (DoH) via pure Python winreg (no PowerShell)."""
         if platform.system().lower() != "windows":
             return
         try:
-            for root_hive in ("HKCU", "HKLM"):
-                ps_commands = [
-                    f'New-Item -Path "{root_hive}:\\SOFTWARE\\Policies\\Google\\Chrome" -Force -ErrorAction SilentlyContinue',
-                    f'Set-ItemProperty -Path "{root_hive}:\\SOFTWARE\\Policies\\Google\\Chrome" -Name "BuiltInDnsClientEnabled" -Value 0 -Type DWord -Force -ErrorAction SilentlyContinue',
-                    f'Set-ItemProperty -Path "{root_hive}:\\SOFTWARE\\Policies\\Google\\Chrome" -Name "DnsOverHttpsMode" -Value "off" -Type String -Force -ErrorAction SilentlyContinue',
-                    f'New-Item -Path "{root_hive}:\\SOFTWARE\\Policies\\Microsoft\\Edge" -Force -ErrorAction SilentlyContinue',
-                    f'Set-ItemProperty -Path "{root_hive}:\\SOFTWARE\\Policies\\Microsoft\\Edge" -Name "BuiltInDnsClientEnabled" -Value 0 -Type DWord -Force -ErrorAction SilentlyContinue',
-                    f'Set-ItemProperty -Path "{root_hive}:\\SOFTWARE\\Policies\\Microsoft\\Edge" -Name "DnsOverHttpsMode" -Value "off" -Type String -Force -ErrorAction SilentlyContinue',
-                ]
-                full_cmd = "; ".join(ps_commands)
-                subprocess.run(["powershell", "-NoProfile", "-Command", full_cmd], capture_output=True, timeout=5)
+            import winreg
+
+            subkeys = (
+                r"SOFTWARE\Policies\Google\Chrome",
+                r"SOFTWARE\Policies\Microsoft\Edge",
+            )
+            for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+                for subkey in subkeys:
+                    try:
+                        with winreg.CreateKeyEx(hive, subkey, 0, winreg.KEY_SET_VALUE) as key:
+                            winreg.SetValueEx(key, "BuiltInDnsClientEnabled", 0, winreg.REG_DWORD, 0)
+                            winreg.SetValueEx(key, "DnsOverHttpsMode", 0, winreg.REG_SZ, "off")
+                    except OSError:
+                        pass
         except Exception:
             pass
 
@@ -252,7 +239,9 @@ class WebsiteBlocker:
     def _flush_dns():
         try:
             if platform.system().lower() == "windows":
-                subprocess.run(["ipconfig", "/flushdns"], capture_output=True, timeout=5)
+                import ctypes
+
+                ctypes.windll.dnsapi.DnsFlushResolverCache()
             elif platform.system().lower() == "darwin":
                 subprocess.run(["killall", "-HUP", "mDNSResponder"], capture_output=True, timeout=5)
         except Exception:
@@ -415,7 +404,6 @@ class WebsiteBlocker:
         "new tab",
         "start page",
         "speed dial",
-        "google",
         "google chrome",
         "microsoft edge",
         "mozilla firefox",
@@ -500,7 +488,11 @@ class WebsiteBlocker:
                                         if not keyword or len(keyword) < 3:
                                             continue
                                         if keyword == "google":
-                                            matched = "google search" in page_title or "google.com" in page_title
+                                            matched = (
+                                                page_title == "google"
+                                                or "google search" in page_title
+                                                or "google.com" in page_title
+                                            )
                                         else:
                                             matched = (
                                                 domain in page_title

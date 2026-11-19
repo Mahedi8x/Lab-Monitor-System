@@ -78,6 +78,11 @@ def _ensure_columns(cur, verbose):
             "full_name": "VARCHAR(100) NOT NULL DEFAULT ''",
             "username": "VARCHAR(50) NOT NULL",
             "password": "VARCHAR(255) NOT NULL DEFAULT ''",
+            "email": "VARCHAR(120) NOT NULL DEFAULT ''",
+            "designation": "VARCHAR(120) NOT NULL DEFAULT ''",
+            "department": "VARCHAR(120) NOT NULL DEFAULT 'Department of CSE'",
+            "phone": "VARCHAR(40) NOT NULL DEFAULT ''",
+            "avatar": "MEDIUMBLOB NULL",
             "created_at": "DATETIME DEFAULT CURRENT_TIMESTAMP",
         },
         "clients": {
@@ -175,6 +180,11 @@ def ensure_schema(verbose=False):
                 full_name VARCHAR(100) NOT NULL,
                 username VARCHAR(50) NOT NULL UNIQUE,
                 password VARCHAR(255) NOT NULL,
+                email VARCHAR(120) NOT NULL DEFAULT '',
+                designation VARCHAR(120) NOT NULL DEFAULT '',
+                department VARCHAR(120) NOT NULL DEFAULT 'Department of CSE',
+                phone VARCHAR(40) NOT NULL DEFAULT '',
+                avatar MEDIUMBLOB NULL,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )
             """

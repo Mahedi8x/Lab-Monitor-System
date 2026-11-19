@@ -75,10 +75,27 @@ def register_admin(full_name: str, username: str, password: str) -> tuple[bool, 
         return False, f"Database error: {e}"
 
 
+def _row_to_admin(row: dict) -> dict:
+    avatar = row.get("avatar")
+    if isinstance(avatar, (bytearray, memoryview)):
+        avatar = bytes(avatar)
+    full_name = row.get("full_name") or row.get("username") or "Admin"
+    return {
+        "id": row.get("id"),
+        "full_name": full_name,
+        "username": row.get("username") or "",
+        "email": row.get("email") or "",
+        "designation": row.get("designation") or "",
+        "department": row.get("department") or "Department of CSE",
+        "phone": row.get("phone") or "",
+        "avatar": avatar if avatar else None,
+    }
+
+
 def login_admin(username: str, password: str) -> tuple[bool, str, dict]:
     """
     Verifies login credentials.
-    Returns (True, "welcome msg", {id, full_name, username})
+    Returns (True, "welcome msg", admin_profile_dict)
          or (False, "error msg", {})
     """
     if not username.strip() or not password.strip():
@@ -102,16 +119,124 @@ def login_admin(username: str, password: str) -> tuple[bool, str, dict]:
 
         salt, saved_hash = stored.split("$", 1)
         if _hash_password(password, salt) == saved_hash:
-            full_name = row.get("full_name") or row.get("username") or "Admin"
-            return True, f"Welcome back, {full_name}!", {
-                "id"       : row.get("id"),
-                "full_name": full_name,
-                "username" : row.get("username"),
-            }
+            profile = _row_to_admin(row)
+            return True, f"Welcome back, {profile['full_name']}!", profile
         else:
             return False, "Incorrect password.", {}
 
     except Error as e:
+        return False, f"Database error: {e}", {}
+
+
+def get_admin_profile(admin_id: int) -> dict | None:
+    """Fetch latest admin profile details including avatar bytes."""
+    if not admin_id:
+        return None
+    try:
+        c = _conn(); cur = c.cursor(dictionary=True)
+        cur.execute("SELECT * FROM admins WHERE id = %s", (int(admin_id),))
+        row = cur.fetchone(); c.close()
+        return _row_to_admin(row) if row else None
+    except Error:
+        return None
+
+
+def update_admin_avatar(admin_id: int, avatar_bytes: bytes | None) -> tuple[bool, str]:
+    """Save or clear the admin profile picture in MySQL."""
+    if not admin_id:
+        return False, "Admin account not identified."
+    try:
+        c = _conn(); cur = c.cursor()
+        cur.execute(
+            "UPDATE admins SET avatar = %s WHERE id = %s",
+            (avatar_bytes, int(admin_id)),
+        )
+        c.commit(); cur.close(); c.close()
+        return True, "Profile photo updated." if avatar_bytes else "Profile photo removed."
+    except Error as e:
+        return False, f"Database error: {e}"
+
+
+def update_admin_profile(
+    admin_id: int,
+    full_name: str,
+    username: str,
+    email: str = "",
+    designation: str = "",
+    department: str = "",
+    phone: str = "",
+    current_password: str = "",
+    new_password: str = "",
+) -> tuple[bool, str, dict]:
+    """Update admin profile details and optionally change password."""
+    if not admin_id:
+        return False, "Admin account not identified.", {}
+
+    full_name = full_name.strip()
+    username = username.strip().lower()
+    email = email.strip()
+    designation = designation.strip()
+    department = department.strip()
+    phone = phone.strip()
+
+    if not full_name:
+        return False, "Full name is required.", {}
+    if len(username) < 3:
+        return False, "Username must be at least 3 characters.", {}
+
+    try:
+        c = _conn(); cur = c.cursor(dictionary=True)
+        cur.execute("SELECT * FROM admins WHERE id = %s", (int(admin_id),))
+        row = cur.fetchone()
+        if not row:
+            cur.close(); c.close()
+            return False, "Admin account not found.", {}
+
+        new_stored_pw = None
+        if new_password:
+            if len(new_password) < 4:
+                cur.close(); c.close()
+                return False, "New password must be at least 4 characters.", {}
+            stored = row.get("password") or ""
+            if "$" not in stored:
+                cur.close(); c.close()
+                return False, "Current password record is invalid.", {}
+            salt, saved_hash = stored.split("$", 1)
+            if not current_password or _hash_password(current_password, salt) != saved_hash:
+                cur.close(); c.close()
+                return False, "Current password is incorrect.", {}
+            new_salt = _make_salt()
+            new_stored_pw = f"{new_salt}${_hash_password(new_password, new_salt)}"
+
+        if new_stored_pw:
+            cur.execute(
+                """
+                UPDATE admins
+                SET full_name = %s, username = %s, email = %s,
+                    designation = %s, department = %s, phone = %s, password = %s
+                WHERE id = %s
+                """,
+                (full_name, username, email, designation, department, phone, new_stored_pw, int(admin_id)),
+            )
+        else:
+            cur.execute(
+                """
+                UPDATE admins
+                SET full_name = %s, username = %s, email = %s,
+                    designation = %s, department = %s, phone = %s
+                WHERE id = %s
+                """,
+                (full_name, username, email, designation, department, phone, int(admin_id)),
+            )
+        c.commit()
+
+        cur.execute("SELECT * FROM admins WHERE id = %s", (int(admin_id),))
+        updated_row = cur.fetchone()
+        cur.close(); c.close()
+        return True, "Profile updated successfully.", _row_to_admin(updated_row)
+    except Error as e:
+        if "Duplicate entry" in str(e):
+            return False, f"Username '{username}' is already taken.", {}
         return False, f"Database error: {e}", {}
 
 

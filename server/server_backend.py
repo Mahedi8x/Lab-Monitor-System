@@ -649,6 +649,19 @@ class LabServer:
             self.notify("shutdown_sent", {"pc_name": pc_name})
         return ok
 
+    def send_shutdown_all(self, delay=REMOTE_SHUTDOWN_DELAY_SECONDS):
+        """Send remote shutdown command to all currently connected PCs."""
+        payload = {"type": MSG_SHUTDOWN, "delay": delay}
+        targets = self.connected_names()
+        sent_to = []
+        for pc_name in targets:
+            if self.send_to_client(pc_name, payload):
+                self.db.log(pc_name, f"Remote shutdown requested (ALL, {delay}s delay)")
+                sent_to.append(pc_name)
+        if sent_to:
+            self.notify("shutdown_all_sent", {"count": len(sent_to), "pcs": sent_to})
+        return sent_to
+
     def _send(self, sock, data):
         try:
             payload_bytes = (json.dumps(data) + "\n").encode("utf-8")

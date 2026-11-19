@@ -12,6 +12,10 @@ STUDENT NOTE — Before running on two PCs:
   3. Run server_app.py on SERVER first, then client_app.py on CLIENT
 """
 
+import json
+import os
+import sys
+
 # ── NETWORK ────────────────────────────────────────────────
 SERVER_HOST = "0.0.0.0"        # Server binds to ALL interfaces
 SERVER_IP   = "192.168.0.175"  # ← CHANGE THIS to your server's hotspot IP
@@ -29,6 +33,43 @@ DB_CONFIG = {
     "database": "lab_monitor",
     "port"    : 3306,
 }
+
+
+def resource_path(relative_path: str) -> str:
+    """Resolve bundled resource paths for both source runs and PyInstaller EXEs."""
+    base_dir = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base_dir, relative_path)
+
+
+def _load_external_overrides():
+    """Optionally override SERVER_IP, SERVER_PORT, or DB_CONFIG from lab_config.json next to the EXE/script."""
+    global SERVER_HOST, SERVER_IP, SERVER_PORT, DB_CONFIG
+    if getattr(sys, "frozen", False):
+        app_dir = os.path.dirname(os.path.abspath(sys.executable))
+    else:
+        app_dir = os.path.dirname(os.path.abspath(__file__))
+
+    override_file = os.path.join(app_dir, "lab_config.json")
+    if not os.path.isfile(override_file):
+        return
+    try:
+        with open(override_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            return
+        if "SERVER_HOST" in data:
+            SERVER_HOST = str(data["SERVER_HOST"])
+        if "SERVER_IP" in data:
+            SERVER_IP = str(data["SERVER_IP"])
+        if "SERVER_PORT" in data:
+            SERVER_PORT = int(data["SERVER_PORT"])
+        if isinstance(data.get("DB_CONFIG"), dict):
+            DB_CONFIG.update(data["DB_CONFIG"])
+    except Exception:
+        pass
+
+
+_load_external_overrides()
 
 # ── MESSAGE TYPES ──────────────────────────────────────────
 MSG_REGISTER   = "REGISTER"
@@ -70,7 +111,7 @@ DEFAULT_BLOCKED_SITES = [
 # ── GUI ────────────────────────────────────────────────────
 SERVER_TITLE = "Lab Monitor — Admin Dashboard"
 CLIENT_TITLE = "Lab Monitor — Student PC Agent"
-VERSION      = "1.0 DEMO"
+VERSION      = "0.3"
 COLOR_ONLINE  = "#2ECC71"
 COLOR_OFFLINE = "#E74C3C"
 COLOR_ACCENT  = "#3498DB"

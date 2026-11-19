@@ -21,11 +21,18 @@ def print_table(title, rows):
         print("  (Empty table / No records)")
         return
 
+    def _fmt(v):
+        if isinstance(v, (bytes, bytearray, memoryview)):
+            return f"<BLOB {len(v)/1024:.1f} KB>"
+        if v is None:
+            return "-"
+        return str(v).replace("\n", " ")
+
     columns = list(rows[0].keys())
     # Calculate column widths
     widths = {}
     for col in columns:
-        max_val = max(len(str(r.get(col, ''))) for r in rows)
+        max_val = max(len(_fmt(r.get(col))) for r in rows)
         widths[col] = max(len(col), min(max_val, 40))
 
     header = " | ".join(col.ljust(widths[col]) for col in columns)
@@ -35,7 +42,7 @@ def print_table(title, rows):
     for r in rows:
         line = []
         for col in columns:
-            val = str(r.get(col, '')).replace("\n", " ")
+            val = _fmt(r.get(col))
             if len(val) > widths[col]:
                 val = val[:widths[col]-3] + "..."
             line.append(val.ljust(widths[col]))
