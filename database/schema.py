@@ -1,177 +1,108 @@
-"""Database schema creation and light migrations for Lab Monitor."""
+# Creates the MySQL database and tables automatically if they do not exist.
 
 import os
 import sys
-
 import mysql.connector
 from mysql.connector import Error
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import DB_CONFIG
 
-
 _SCHEMA_READY = False
 
 
-def _db_name():
-    return DB_CONFIG["database"]
+def _has_column(cur, table, column):
+    cur.execute(f"SHOW COLUMNS FROM `{table}` LIKE %s", (column,))
+    return len(cur.fetchall()) > 0
 
 
-def _quote_identifier(name):
-    return "`" + str(name).replace("`", "``") + "`"
+def _has_index(cur, table, index_name):
+    cur.execute(f"SHOW INDEX FROM `{table}` WHERE Key_name = %s", (index_name,))
+    return len(cur.fetchall()) > 0
 
 
-def _server_config():
-    return {k: v for k, v in DB_CONFIG.items() if k != "database"}
-
-
-def _column_exists(cur, table, column):
-    cur.execute(
-        """
-        SELECT COUNT(*)
-        FROM information_schema.columns
-        WHERE table_schema = %s AND table_name = %s AND column_name = %s
-        """,
-        (_db_name(), table, column),
-    )
-    return cur.fetchone()[0] > 0
-
-
-def _index_exists(cur, table, index_name):
-    cur.execute(
-        """
-        SELECT COUNT(*)
-        FROM information_schema.statistics
-        WHERE table_schema = %s AND table_name = %s AND index_name = %s
-        """,
-        (_db_name(), table, index_name),
-    )
-    return cur.fetchone()[0] > 0
-
-
-def _unique_index_on_column_exists(cur, table, column):
-    cur.execute(
-        """
-        SELECT COUNT(*)
-        FROM information_schema.statistics
-        WHERE table_schema = %s
-          AND table_name = %s
-          AND column_name = %s
-          AND non_unique = 0
-        """,
-        (_db_name(), table, column),
-    )
-    return cur.fetchone()[0] > 0
-
-
-def _add_column_if_missing(cur, table, column, definition, verbose):
-    if not _column_exists(cur, table, column):
-        cur.execute(f"ALTER TABLE {_quote_identifier(table)} ADD COLUMN {column} {definition}")
+def _add_column_if_missing(cur, table, column, definition, verbose=False):
+    if not _has_column(cur, table, column):
+        cur.execute(f"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition}")
         if verbose:
-            print(f"  OK  added {table}.{column}")
+            print(f"  Added column {table}.{column}")
 
 
-def _ensure_columns(cur, verbose):
-    specs = {
-        "admins": {
-            "id": "INT AUTO_INCREMENT PRIMARY KEY",
-            "full_name": "VARCHAR(100) NOT NULL DEFAULT ''",
-            "username": "VARCHAR(50) NOT NULL",
-            "password": "VARCHAR(255) NOT NULL DEFAULT ''",
-            "email": "VARCHAR(120) NOT NULL DEFAULT ''",
-            "designation": "VARCHAR(120) NOT NULL DEFAULT ''",
-            "department": "VARCHAR(120) NOT NULL DEFAULT 'Department of CSE'",
-            "phone": "VARCHAR(40) NOT NULL DEFAULT ''",
-            "avatar": "MEDIUMBLOB NULL",
-            "created_at": "DATETIME DEFAULT CURRENT_TIMESTAMP",
-        },
-        "clients": {
-            "id": "INT AUTO_INCREMENT PRIMARY KEY",
-            "pc_name": "VARCHAR(100) NOT NULL DEFAULT ''",
-            "ip": "VARCHAR(50)",
-            "status": "VARCHAR(20) DEFAULT 'offline'",
-            "cpu_usage": "FLOAT DEFAULT 0",
-            "ram_usage": "FLOAT DEFAULT 0",
-            "os_info": "VARCHAR(200) DEFAULT ''",
-            "last_seen": "DATETIME DEFAULT CURRENT_TIMESTAMP",
-        },
-        "messages": {
-            "id": "INT AUTO_INCREMENT PRIMARY KEY",
-            "sender": "VARCHAR(100)",
-            "receiver": "VARCHAR(100)",
-            "message": "TEXT",
-            "time": "DATETIME DEFAULT CURRENT_TIMESTAMP",
-        },
-        "activity_logs": {
-            "id": "INT AUTO_INCREMENT PRIMARY KEY",
-            "pc_name": "VARCHAR(100)",
-            "action": "VARCHAR(200)",
-            "time": "DATETIME DEFAULT CURRENT_TIMESTAMP",
-        },
-        "blocked_websites": {
-            "id": "INT AUTO_INCREMENT PRIMARY KEY",
-            "pc_name": "VARCHAR(100) NOT NULL DEFAULT 'ALL'",
-            "domain": "VARCHAR(255) NOT NULL",
-            "is_blocked": "TINYINT(1) DEFAULT 1",
-            "updated_at": "DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP",
-        },
+def _migrate_old_tables(cur, verbose=False):
+    """Add any newer columns or unique indexes if an older database already exists."""
+    extra_columns = {
+        "admins": [
+            ("full_name", "VARCHAR(100) NOT NULL DEFAULT ''"),
+            ("email", "VARCHAR(120) NOT NULL DEFAULT ''"),
+            ("designation", "VARCHAR(120) NOT NULL DEFAULT ''"),
+            ("department", "VARCHAR(120) NOT NULL DEFAULT 'Department of CSE'"),
+            ("phone", "VARCHAR(40) NOT NULL DEFAULT ''"),
+            ("avatar", "MEDIUMBLOB NULL"),
+            ("created_at", "DATETIME DEFAULT CURRENT_TIMESTAMP"),
+        ],
+        "clients": [
+            ("status", "VARCHAR(20) DEFAULT 'offline'"),
+            ("cpu_usage", "FLOAT DEFAULT 0"),
+            ("ram_usage", "FLOAT DEFAULT 0"),
+            ("os_info", "VARCHAR(200) DEFAULT ''"),
+            ("last_seen", "DATETIME DEFAULT CURRENT_TIMESTAMP"),
+        ],
+        "blocked_websites": [
+            ("pc_name", "VARCHAR(100) NOT NULL DEFAULT 'ALL'"),
+            ("is_blocked", "TINYINT(1) DEFAULT 1"),
+            ("updated_at", "DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"),
+        ],
     }
 
-    for table, columns in specs.items():
-        for column, definition in columns.items():
-            _add_column_if_missing(cur, table, column, definition, verbose)
+    for table, columns in extra_columns.items():
+        for col_name, col_def in columns:
+            _add_column_if_missing(cur, table, col_name, col_def, verbose)
 
+    if not _has_index(cur, "admins", "username"):
+        try:
+            cur.execute("ALTER TABLE admins ADD UNIQUE KEY username (username)")
+        except Error:
+            pass
 
-def _ensure_indexes(cur, verbose):
-    if not _unique_index_on_column_exists(cur, "admins", "username"):
-        cur.execute("ALTER TABLE admins ADD UNIQUE KEY username (username)")
-        if verbose:
-            print("  OK  admins.username unique index")
+    if not _has_index(cur, "clients", "uq_pc"):
+        try:
+            cur.execute(
+                """
+                DELETE c1 FROM clients c1
+                INNER JOIN clients c2 ON c1.pc_name = c2.pc_name AND c1.id > c2.id
+                WHERE c1.pc_name <> ''
+                """
+            )
+            cur.execute("ALTER TABLE clients ADD UNIQUE KEY uq_pc (pc_name)")
+        except Error:
+            pass
 
-    if not _index_exists(cur, "clients", "uq_pc") and not _unique_index_on_column_exists(
-        cur, "clients", "pc_name"
-    ):
-        cur.execute(
-            """
-            DELETE c1 FROM clients c1
-            INNER JOIN clients c2
-                ON c1.pc_name = c2.pc_name AND c1.id > c2.id
-            WHERE c1.pc_name <> ''
-            """
-        )
-        cur.execute("ALTER TABLE clients ADD UNIQUE KEY uq_pc (pc_name)")
-        if verbose:
-            print("  OK  clients.pc_name unique index")
-
-    if not _index_exists(cur, "blocked_websites", "uq_pc_domain"):
+    if not _has_index(cur, "blocked_websites", "uq_pc_domain"):
         try:
             cur.execute("ALTER TABLE blocked_websites ADD UNIQUE KEY uq_pc_domain (pc_name, domain)")
-            if verbose:
-                print("  OK  blocked_websites.uq_pc_domain unique index")
-        except Exception:
+        except Error:
             pass
 
 
-
 def ensure_schema(verbose=False):
-    """Create the database/tables and patch common old-schema issues."""
+    """Create database and all 5 required tables if missing."""
     global _SCHEMA_READY
     if _SCHEMA_READY:
         return True
 
-    con = None
+    conn = None
     try:
-        con = mysql.connector.connect(**_server_config())
-        cur = con.cursor()
-        db = _quote_identifier(_db_name())
+        server_cfg = {k: v for k, v in DB_CONFIG.items() if k != "database"}
+        db_name = DB_CONFIG["database"]
 
-        if verbose:
-            print(f"Creating database '{_db_name()}' ...")
+        conn = mysql.connector.connect(**server_cfg)
+        cur = conn.cursor()
+
         cur.execute(
-            f"CREATE DATABASE IF NOT EXISTS {db} "
+            f"CREATE DATABASE IF NOT EXISTS `{db_name}` "
             "CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
         )
-        cur.execute(f"USE {db}")
+        cur.execute(f"USE `{db_name}`")
 
         cur.execute(
             """
@@ -189,6 +120,7 @@ def ensure_schema(verbose=False):
             )
             """
         )
+
         cur.execute(
             """
             CREATE TABLE IF NOT EXISTS clients (
@@ -204,6 +136,7 @@ def ensure_schema(verbose=False):
             )
             """
         )
+
         cur.execute(
             """
             CREATE TABLE IF NOT EXISTS messages (
@@ -215,6 +148,7 @@ def ensure_schema(verbose=False):
             )
             """
         )
+
         cur.execute(
             """
             CREATE TABLE IF NOT EXISTS activity_logs (
@@ -225,6 +159,7 @@ def ensure_schema(verbose=False):
             )
             """
         )
+
         cur.execute(
             """
             CREATE TABLE IF NOT EXISTS blocked_websites (
@@ -238,30 +173,21 @@ def ensure_schema(verbose=False):
             """
         )
 
-        _ensure_columns(cur, verbose)
-
-        _ensure_indexes(cur, verbose)
-        con.commit()
+        _migrate_old_tables(cur, verbose)
+        conn.commit()
         cur.close()
         _SCHEMA_READY = True
 
         if verbose:
-            print("  OK  admins table")
-            print("  OK  clients table")
-            print("  OK  messages table")
-            print("  OK  activity_logs table")
-            print("\nAll tables ready! Now run: python server/login_app.py")
+            print("Database and all 5 tables are ready.")
         return True
+
     except Error as e:
-        if verbose:
-            print(f"\nERROR: {e}")
-            print("Check MySQL is running and DB_CONFIG password is correct.")
-        else:
-            print(f"[DB] schema: {e}")
+        print(f"[DB Schema Error] {e}")
         return False
     finally:
-        try:
-            if con:
-                con.close()
-        except Error:
-            pass
+        if conn:
+            try:
+                conn.close()
+            except Error:
+                pass

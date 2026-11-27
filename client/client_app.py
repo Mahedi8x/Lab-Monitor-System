@@ -1,9 +1,4 @@
-"""
-==============================================================
-  CENTRALIZED COMPUTER LAB MONITORING SYSTEM — STUDENT CLIENT
-  File: client/client_app.py (Main Application Entry Point)
-==============================================================
-"""
+# HSTU Lab Monitor — Student Workstation Agent UI
 
 import os
 import sys
@@ -337,27 +332,24 @@ class ClientUI(QWidget):
         ts = datetime.now().strftime("%H:%M:%S")
         self.log_text.append(f"[{ts}] {text}")
 
+    def set_status_badge(self, text, color, bg, border):
+        self.status_label.setText(text)
+        self.status_label.setStyleSheet(
+            f"font-size:12px; font-weight:600; color:{color};"
+            f"background:{bg}; border:1px solid {border};"
+            "border-radius:14px; padding:0 12px;"
+        )
+
     def set_connected_state(self, is_connected):
         if is_connected:
-            self.status_label.setText("● Connected")
-            self.status_label.setStyleSheet(
-                "font-size:12px; font-weight:600; color:#6EE7B7;"
-                "background:rgba(16,185,129,0.18); border:1px solid rgba(16,185,129,0.45);"
-                "border-radius:14px; padding:0 12px;"
-            )
+            self.set_status_badge("● Connected", "#6EE7B7", "rgba(16,185,129,0.18)", "rgba(16,185,129,0.45)")
             self.btn_connect.setText("Disconnect")
             self.btn_connect.setObjectName("DisconnectBtn")
-            self.btn_connect.setStyle(self.btn_connect.style())
         else:
-            self.status_label.setText("● Disconnected")
-            self.status_label.setStyleSheet(
-                "font-size:12px; font-weight:600; color:#FCA5A5;"
-                "background:rgba(239,68,68,0.16); border:1px solid rgba(239,68,68,0.35);"
-                "border-radius:14px; padding:0 12px;"
-            )
+            self.set_status_badge("● Disconnected", "#FCA5A5", "rgba(239,68,68,0.16)", "rgba(239,68,68,0.35)")
             self.btn_connect.setText("Connect")
             self.btn_connect.setObjectName("")
-            self.btn_connect.setStyle(self.btn_connect.style())
+        self.btn_connect.setStyle(self.btn_connect.style())
 
     def update_metrics(self, cpu, ram):
         cpu_i = int(cpu)
@@ -387,12 +379,7 @@ class ClientApp:
 
     def _on_client_event(self, event, data):
         if event == "connecting":
-            self.ui.status_label.setText("● Connecting...")
-            self.ui.status_label.setStyleSheet(
-                "font-size:12px; font-weight:600; color:#FCD34D;"
-                "background:rgba(245,158,11,0.18); border:1px solid rgba(245,158,11,0.40);"
-                "border-radius:14px; padding:0 12px;"
-            )
+            self.ui.set_status_badge("● Connecting...", "#FCD34D", "rgba(245,158,11,0.18)", "rgba(245,158,11,0.40)")
             self.ui.btn_connect.setText("Cancel")
             self.ui.btn_connect.setObjectName("DisconnectBtn")
             self.ui.btn_connect.setStyle(self.ui.btn_connect.style())

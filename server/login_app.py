@@ -1,10 +1,4 @@
-"""
-==============================================================
-  File: server/login_app.py
-  Purpose: HSTU Admin Login + Registration Window
-  Entry Point: python server/login_app.py
-==============================================================
-"""
+# HSTU Lab Monitor — Admin Login and Registration Window
 
 import os
 import sys

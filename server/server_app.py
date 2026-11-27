@@ -1,10 +1,4 @@
-"""
-==============================================================
-  CENTRALIZED COMPUTER LAB MONITORING SYSTEM — ADMIN SERVER
-  File: server/server_app.py
-  Hajee Mohammad Danesh Science and Technology University (HSTU)
-==============================================================
-"""
+# HSTU Lab Monitor — Admin Server Dashboard
 
 import os
 import sys
