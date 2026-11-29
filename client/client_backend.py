@@ -536,8 +536,14 @@ class LabClient:
                     if self._is_removable_drive(p)
                 }
                 for drive in sorted(current_drives - seen_drives):
-                    self.notify("usb_detected_local", {"drive": drive})
-                    self._push({"type": MSG_USB_DETECTED, "pc_name": self.pc_name, "drive": drive})
+                    detected_time = time.strftime("%Y-%m-%d %H:%M:%S")
+                    self.notify("usb_detected_local", {"drive": drive, "time": detected_time})
+                    self._push({
+                        "type": MSG_USB_DETECTED,
+                        "pc_name": self.pc_name,
+                        "drive": drive,
+                        "time": detected_time,
+                    })
                 seen_drives = current_drives
             except Exception as e:
                 print(f"[USB Monitor Error] {e}")

@@ -114,7 +114,7 @@ class DatabaseManager:
     # Messages and activity logs
     def save_msg(self, sender, receiver, text):
         self._run_write(
-            "INSERT INTO messages (sender, receiver, message) VALUES (%s, %s, %s)",
+            "INSERT INTO messages (sender, receiver, message, time) VALUES (%s, %s, %s, NOW())",
             (sender, receiver, text),
         )
 
@@ -123,16 +123,25 @@ class DatabaseManager:
 
     def log(self, pc_name, action):
         self._run_write(
-            "INSERT INTO activity_logs (pc_name, action) VALUES (%s, %s)",
+            "INSERT INTO activity_logs (pc_name, action, time) VALUES (%s, %s, NOW())",
             (pc_name, action),
         )
 
     def all_logs(self, limit=200):
         return self._fetch_all("SELECT * FROM activity_logs ORDER BY time DESC LIMIT %s", (int(limit),))
 
+    def save_usb_detection(self, pc_name, drive, action=None):
+        drive_str = str(drive or "Unknown")
+        action_str = action or f"USB Detected: Drive {drive_str}"
+        self._run_write(
+            "INSERT INTO usb_detector (pc_name, drive, action, time) VALUES (%s, %s, %s, NOW())",
+            (pc_name, drive_str, action_str),
+        )
+
     def all_usb_logs(self, limit=200):
         return self._fetch_all(
-            "SELECT * FROM activity_logs WHERE action LIKE 'USB Detected%' ORDER BY time DESC LIMIT %s",
+            "SELECT id, pc_name, drive, action, time FROM usb_detector "
+            "ORDER BY time DESC, id DESC LIMIT %s",
             (int(limit),),
         )
 
@@ -433,6 +442,7 @@ class LabServer:
                     elif mtype == MSG_USB_DETECTED:
                         drive = msg.get("drive") or "Unknown"
                         action = f"USB Detected: Drive {drive}"
+                        self.db.save_usb_detection(pc_name, drive, action)
                         self.db.log(pc_name, action)
                         self.notify("usb_detected", {"pc_name": pc_name, "drive": drive, "action": action})
 

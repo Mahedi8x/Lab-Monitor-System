@@ -56,7 +56,7 @@ def main():
         print(f"[Error] Could not connect to MySQL: {e}")
         return
 
-    tables = ["admins", "clients", "blocked_websites", "messages", "activity_logs"]
+    tables = ["admins", "clients", "blocked_websites", "messages", "usb_detector", "activity_logs"]
     
     target_table = sys.argv[1].lower() if len(sys.argv) > 1 else None
     try:
@@ -65,6 +65,8 @@ def main():
         limit = 15
 
     if target_table:
+        if target_table == "usb":
+            target_table = "usb_detector"
         if target_table not in tables:
             print(f"Unknown table '{target_table}'. Available: {', '.join(tables)}")
             return
@@ -80,6 +82,7 @@ def main():
             print_table(f"{table} (Latest {len(rows)})", rows)
             
         print("\nTip: View specific table or more rows:")
+        print("  python database/view_db.py usb_detector")
         print("  python database/view_db.py activity_logs 50")
         print("  python database/view_db.py clients")
         print("  python database/view_db.py admins")

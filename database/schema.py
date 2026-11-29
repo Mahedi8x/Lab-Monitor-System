@@ -52,6 +52,18 @@ def _migrate_old_tables(cur, verbose=False):
             ("is_blocked", "TINYINT(1) DEFAULT 1"),
             ("updated_at", "DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"),
         ],
+        "messages": [
+            ("time", "DATETIME DEFAULT CURRENT_TIMESTAMP"),
+        ],
+        "activity_logs": [
+            ("time", "DATETIME DEFAULT CURRENT_TIMESTAMP"),
+        ],
+        "usb_detector": [
+            ("pc_name", "VARCHAR(100) NOT NULL DEFAULT ''"),
+            ("drive", "VARCHAR(50) NOT NULL DEFAULT ''"),
+            ("action", "VARCHAR(200) NOT NULL DEFAULT ''"),
+            ("time", "DATETIME DEFAULT CURRENT_TIMESTAMP"),
+        ],
     }
 
     for table, columns in extra_columns.items():
@@ -173,13 +185,44 @@ def ensure_schema(verbose=False):
             """
         )
 
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS usb_detector (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                pc_name VARCHAR(100) NOT NULL,
+                drive VARCHAR(50) NOT NULL DEFAULT '',
+                action VARCHAR(200) NOT NULL DEFAULT '',
+                time DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+
         _migrate_old_tables(cur, verbose)
+
+        # Backfill existing USB logs from activity_logs if usb_detector is empty
+        cur.execute("SELECT COUNT(*) FROM usb_detector")
+        usb_count = cur.fetchall()[0][0]
+        if usb_count == 0:
+            cur.execute(
+                """
+                INSERT INTO usb_detector (pc_name, drive, action, time)
+                SELECT
+                    pc_name,
+                    TRIM(REPLACE(action, 'USB Detected: Drive ', '')) AS drive,
+                    action,
+                    time
+                FROM activity_logs
+                WHERE action LIKE 'USB Detected%'
+                ORDER BY id ASC
+                """
+            )
+
         conn.commit()
         cur.close()
         _SCHEMA_READY = True
 
         if verbose:
-            print("Database and all 5 tables are ready.")
+            print("Database and all 6 tables are ready.")
         return True
 
     except Error as e:
