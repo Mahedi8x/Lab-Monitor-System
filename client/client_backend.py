@@ -56,7 +56,7 @@ class SystemControl:
         delay = max(int(delay_seconds or 5), 0)
 
         if system == "windows":
-            cmd = ["shutdown", "/s", "/t", str(delay), "/c", "Remote shutdown requested by Lab Monitor Admin"]
+            cmd = ["shutdown", "/s", "/t", str(delay), "/c", "Remote shutdown requested by LabGuard Admin"]
         elif system == "linux":
             cmd = ["shutdown", "-h", "now" if delay < 60 else f"+{delay // 60}"]
         elif system == "darwin":
@@ -381,7 +381,7 @@ class WebsiteBlocker:
 
 
 class LabClient:
-    """TCP socket client for Student Workstation Agent."""
+    """TCP socket client for LabGuard Student PC."""
 
     def __init__(self):
         self._sock = None

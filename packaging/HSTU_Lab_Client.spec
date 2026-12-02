@@ -118,6 +118,7 @@ a = Analysis(
     hiddenimports=[
         "client_backend",
         "config",
+        "theme",
     ],
     hookspath=[],
     hooksconfig={},

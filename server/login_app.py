@@ -1,4 +1,4 @@
-# HSTU Lab Monitor — Admin Login and Registration Window
+# LabGuard — Admin Login and Registration Window
 
 import os
 import sys
@@ -20,7 +20,8 @@ from PyQt6.QtWidgets import (
 )
 
 from auth import login_admin, register_admin
-from config import VERSION, resource_path
+from config import APP_NAME, VERSION, resource_path
+from theme import BUTTON_OVERRIDES, THEME, darken_color, render_qss
 
 
 def _make_icon(name, color_hex="#64748B", size=16):
@@ -86,16 +87,16 @@ class ModernInput(QFrame):
         self.setFixedHeight(44)
         self.setObjectName("ModernInput")
         self.setStyleSheet(
-            """
+            render_qss("""
             QFrame#ModernInput {
-                background-color: #FFFFFF;
-                border: 1px solid #CBD5E1;
+                background-color: @card_bg;
+                border: 1px solid @input_border;
                 border-radius: 8px;
             }
             QFrame#ModernInput:hover {
-                border: 1px solid #059669;
+                border: 1px solid @accent;
             }
-            """
+            """)
         )
         lay = QHBoxLayout(self)
         lay.setContentsMargins(12, 0, 10, 0)
@@ -169,8 +170,8 @@ class AcademicFrame(QFrame):
         path = QPainterPath()
         path.addRoundedRect(r, 14, 14)
         grad = QLinearGradient(0, 0, self.width(), self.height())
-        grad.setColorAt(0.0, QColor("#0B231D"))
-        grad.setColorAt(1.0, QColor("#0F3128"))
+        grad.setColorAt(0.0, QColor(THEME["sidebar_bg"]))
+        grad.setColorAt(1.0, QColor(THEME["sidebar_bg_end"]))
         p.fillPath(path, grad)
 
 
@@ -184,36 +185,40 @@ class LightFrame(QFrame):
         r = QRectF(-20, 0, self.width() + 20, self.height())
         path = QPainterPath()
         path.addRoundedRect(r, 14, 14)
-        p.fillPath(path, QColor("#FFFFFF"))
+        p.fillPath(path, QColor(THEME["card_bg"]))
 
 
 class ActionButton(QPushButton):
     """Primary action button."""
 
-    def __init__(self, text):
+    def __init__(self, text, override_key=None):
         super().__init__(text)
         self.setFixedHeight(44)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        override = BUTTON_OVERRIDES.get(override_key) if override_key else None
+        bg = override or THEME["btn_primary_bg"]
+        hover = darken_color(override) if override else THEME["btn_primary_hover"]
+        pressed = darken_color(override, 0.72) if override else THEME["btn_primary_pressed"]
         self.setStyleSheet(
-            """
-            QPushButton {
-                background-color: #059669;
-                color: #FFFFFF;
+            f"""
+            QPushButton {{
+                background-color: {bg};
+                color: {THEME['btn_primary_text']};
                 border: none;
                 border-radius: 8px;
                 font-size: 13px;
                 font-weight: 600;
                 font-family: 'Segoe UI';
-            }
-            QPushButton:hover {
-                background-color: #047857;
-            }
-            QPushButton:pressed {
-                background-color: #065F46;
-            }
-            QPushButton:disabled {
-                background-color: #94A3B8;
-            }
+            }}
+            QPushButton:hover {{
+                background-color: {hover};
+            }}
+            QPushButton:pressed {{
+                background-color: {pressed};
+            }}
+            QPushButton:disabled {{
+                background-color: {THEME['btn_disabled_text']};
+            }}
             """
         )
 
@@ -225,8 +230,9 @@ class StatusLabel(QLabel):
         self.setText(msg)
         self.setWordWrap(True)
         self.setStyleSheet(
-            "color:#B91C1C; font-size:12px; font-weight:500; font-family:'Segoe UI';"
-            "background:#FEF2F2; border:1px solid #FECACA; border-radius:6px; padding:8px 12px;"
+            f"color:{THEME['alert_error_text']}; font-size:12px; font-weight:500; font-family:'Segoe UI';"
+            f"background:{THEME['alert_error_bg']}; border:1px solid {THEME['alert_error_border']};"
+            "border-radius:6px; padding:8px 12px;"
         )
         self.show()
 
@@ -234,15 +240,18 @@ class StatusLabel(QLabel):
         self.setText(msg)
         self.setWordWrap(True)
         self.setStyleSheet(
-            "color:#047857; font-size:12px; font-weight:500; font-family:'Segoe UI';"
-            "background:#ECFDF5; border:1px solid #A7F3D0; border-radius:6px; padding:8px 12px;"
+            f"color:{THEME['accent_dark']}; font-size:12px; font-weight:500; font-family:'Segoe UI';"
+            f"background:{THEME['accent_light_bg']}; border:1px solid {THEME['accent_light_border']};"
+            "border-radius:6px; padding:8px 12px;"
         )
         self.show()
 
 
 def _field_label(text):
     lbl = QLabel(text)
-    lbl.setStyleSheet("color:#334155; font-size:12px; font-weight:600; background:transparent; border:none;")
+    lbl.setStyleSheet(
+        f"color:{THEME['text_secondary']}; font-size:12px; font-weight:600; background:transparent; border:none;"
+    )
     return lbl
 
 
@@ -282,7 +291,7 @@ class LoginPanel(QWidget):
         self.status.hide()
         lay.addWidget(self.status)
 
-        self.btn_login = ActionButton("Sign In")
+        self.btn_login = ActionButton("Sign In", override_key="login_btn")
         self.btn_login.clicked.connect(self._do_login)
         self.inp_pass.returnPressed_connect(self._do_login)
         self.inp_user.returnPressed_connect(self._do_login)
@@ -292,13 +301,13 @@ class LoginPanel(QWidget):
 
         bottom = QHBoxLayout()
         lbl = QLabel("Need a new admin account?")
-        lbl.setStyleSheet("color:#64748B; font-size:12px;")
+        lbl.setStyleSheet(f"color:{THEME['text_muted']}; font-size:12px;")
 
         btn_reg = QPushButton("Create account")
         btn_reg.setStyleSheet(
             "QPushButton{background:transparent;border:none;"
-            "color:#059669;font-size:12px;font-weight:600;padding:0 4px;}"
-            "QPushButton:hover{color:#047857;text-decoration:underline;}"
+            f"color:{THEME['accent']};font-size:12px;font-weight:600;padding:0 4px;}}"
+            f"QPushButton:hover{{color:{THEME['accent_dark']};text-decoration:underline;}}"
         )
         btn_reg.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_reg.clicked.connect(self.switch_to_register)
@@ -364,20 +373,20 @@ class RegisterPanel(QWidget):
         self.status.hide()
         lay.addWidget(self.status)
 
-        self.btn_reg = ActionButton("Create Account")
+        self.btn_reg = ActionButton("Create Account", override_key="register_btn")
         self.btn_reg.clicked.connect(self._do_register)
         lay.addSpacing(4)
         lay.addWidget(self.btn_reg)
 
         bottom = QHBoxLayout()
         lbl = QLabel("Already have an account?")
-        lbl.setStyleSheet("color:#64748B; font-size:12px;")
+        lbl.setStyleSheet(f"color:{THEME['text_muted']}; font-size:12px;")
 
         btn_log = QPushButton("Sign In")
         btn_log.setStyleSheet(
             "QPushButton{background:transparent;border:none;"
-            "color:#059669;font-size:12px;font-weight:600;padding:0 4px;}"
-            "QPushButton:hover{color:#047857;text-decoration:underline;}"
+            f"color:{THEME['accent']};font-size:12px;font-weight:600;padding:0 4px;}}"
+            f"QPushButton:hover{{color:{THEME['accent_dark']};text-decoration:underline;}}"
         )
         btn_log.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_log.clicked.connect(self.switch_to_login)
@@ -424,7 +433,7 @@ class RegisterPanel(QWidget):
 class LoginWindow(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(f"HSTU Lab Monitor — Admin Sign In")
+        self.setWindowTitle(f"{APP_NAME} — Admin Sign In")
         self.setFixedSize(860, 520)
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -458,23 +467,24 @@ class LoginWindow(QWidget):
             )
             badge.setPixmap(pm)
         else:
-            badge = QLabel("H")
+            badge = QLabel("L")
             badge.setFixedSize(44, 44)
             badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
             badge.setStyleSheet(
-                "background-color:#10B981; color:#FFFFFF; border-radius:10px; font-size:20px; font-weight:800;"
+                f"background-color:{THEME['brand_fallback_bg']}; color:{THEME['text_white']};"
+                "border-radius:10px; font-size:20px; font-weight:800;"
             )
         left_lay.addWidget(badge)
         left_lay.addSpacing(18)
 
-        app_name = QLabel("HSTU Lab Monitor")
+        app_name = QLabel(APP_NAME)
         app_name.setFont(QFont("Segoe UI", 18, QFont.Weight.Bold))
-        app_name.setStyleSheet("color:#FFFFFF; background:transparent;")
+        app_name.setStyleSheet(f"color:{THEME['text_white']}; background:transparent;")
 
         tagline = QLabel(
             "Hajee Mohammad Danesh Science\nand Technology University\n\nDepartment of CSE"
         )
-        tagline.setStyleSheet("color:#A7F3D0; font-size:12px; background:transparent;")
+        tagline.setStyleSheet(f"color:{THEME['client_header_subtitle']}; font-size:12px; background:transparent;")
         tagline.setWordWrap(True)
 
         left_lay.addWidget(app_name)

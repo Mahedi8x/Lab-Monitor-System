@@ -1,4 +1,4 @@
-# HSTU Lab Monitor — Admin Server Dashboard
+# LabGuard — Admin Server Dashboard
 
 import os
 import sys
@@ -30,40 +30,41 @@ from PyQt6.QtWidgets import (
 )
 
 from auth import get_admin_profile, update_admin_avatar, update_admin_profile
-from config import DEFAULT_BLOCKED_SITES, SERVER_IP, SERVER_PORT, SERVER_TITLE, VERSION, resource_path
+from config import APP_NAME, DEFAULT_BLOCKED_SITES, SERVER_IP, SERVER_PORT, SERVER_TITLE, VERSION, resource_path
 from server_backend import BrowserBlockerBackend, DatabaseManager, LabServer
+from theme import THEME, apply_button_override, render_qss
 
 
 # ══════════════════════════════════════════════════════════════
-# MODERN CLEAN DESIGN SYSTEM (QSS)
+# MODERN CLEAN DESIGN SYSTEM (QSS — powered by theme.py)
 # ══════════════════════════════════════════════════════════════
 
-APP_STYLE = """
+APP_STYLE = render_qss("""
 QMainWindow, QDialog {
-    background-color: #F8FAFC;
-    color: #0F172A;
+    background-color: @app_bg;
+    color: @text_primary;
     font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
     font-size: 13px;
 }
 
 QWidget#CentralCanvas {
-    background-color: #F8FAFC;
+    background-color: @app_bg;
 }
 
 QWidget#PageCanvas {
-    background-color: #F8FAFC;
+    background-color: @app_bg;
 }
 
 QLabel {
     background-color: transparent;
     border: none;
-    color: #0F172A;
+    color: @text_primary;
 }
 
 /* ── Top Header Bar ─────────────────────────────────────── */
 QFrame#TopBar {
-    background-color: #FFFFFF;
-    border-bottom: 1px solid #E2E8F0;
+    background-color: @topbar_bg;
+    border-bottom: 1px solid @border;
     min-height: 58px;
     max-height: 58px;
 }
@@ -71,15 +72,15 @@ QFrame#TopBar {
 QLabel#TopBarSection {
     font-size: 15px;
     font-weight: 700;
-    color: #0F172A;
+    color: @text_primary;
 }
 
 QLabel#VersionBadge {
     font-size: 11px;
     font-weight: 600;
-    color: #475569;
-    background-color: #F1F5F9;
-    border: 1px solid #E2E8F0;
+    color: @text_label;
+    background-color: @divider;
+    border: 1px solid @border;
     border-radius: 5px;
     padding: 2px 8px;
 }
@@ -87,9 +88,9 @@ QLabel#VersionBadge {
 QLabel#ClockBadge {
     font-size: 12px;
     font-weight: 500;
-    color: #475569;
-    background-color: #F8FAFC;
-    border: 1px solid #E2E8F0;
+    color: @text_label;
+    background-color: @app_bg;
+    border: 1px solid @border;
     border-radius: 6px;
     padding: 4px 10px;
 }
@@ -97,17 +98,17 @@ QLabel#ClockBadge {
 QLabel#OnlinePill {
     font-size: 12px;
     font-weight: 600;
-    color: #047857;
-    background-color: #ECFDF5;
-    border: 1px solid #A7F3D0;
+    color: @accent_dark;
+    background-color: @accent_light_bg;
+    border: 1px solid @accent_light_border;
     border-radius: 14px;
     padding: 4px 12px;
 }
 
 QPushButton#AdminPill {
-    background-color: #F8FAFC;
-    color: #0F172A;
-    border: 1px solid #E2E8F0;
+    background-color: @app_bg;
+    color: @text_primary;
+    border: 1px solid @border;
     border-radius: 6px;
     padding: 0 10px;
     font-size: 12px;
@@ -115,25 +116,25 @@ QPushButton#AdminPill {
 }
 
 QPushButton#AdminPill:hover {
-    background-color: #F0FDF4;
-    border-color: #059669;
-    color: #047857;
+    background-color: @accent_hover_tint;
+    border-color: @accent;
+    color: @accent_dark;
 }
 
 /* ── Left Sidebar ───────────────────────────────────────── */
 QFrame#Sidebar {
-    background-color: #0B231D;
-    border-right: 1px solid #143A30;
+    background-color: @sidebar_bg;
+    border-right: 1px solid @sidebar_border;
 }
 
 QFrame#SidebarBrand {
     background-color: transparent;
-    border-bottom: 1px solid #163E34;
+    border-bottom: 1px solid @sidebar_divider;
 }
 
 QLabel#BrandMark {
-    background-color: #10B981;
-    color: #FFFFFF;
+    background-color: @brand_fallback_bg;
+    color: @text_white;
     border-radius: 8px;
     font-size: 15px;
     font-weight: 800;
@@ -142,17 +143,17 @@ QLabel#BrandMark {
 QLabel#SidebarLogo {
     font-size: 14px;
     font-weight: 700;
-    color: #FFFFFF;
+    color: @text_white;
 }
 
 QLabel#SidebarSublogo {
     font-size: 11px;
     font-weight: 500;
-    color: #94A3B8;
+    color: @sidebar_subtext;
 }
 
 QPushButton#NavBtn {
-    color: #CBD5E1;
+    color: @sidebar_text;
     background-color: transparent;
     border: none;
     border-radius: 8px;
@@ -164,18 +165,18 @@ QPushButton#NavBtn {
 
 QPushButton#NavBtn:hover {
     background-color: rgba(255, 255, 255, 0.08);
-    color: #FFFFFF;
+    color: @text_white;
 }
 
 QPushButton#NavBtn:checked {
-    background-color: #059669;
-    color: #FFFFFF;
+    background-color: @sidebar_active_bg;
+    color: @sidebar_active_text;
     font-weight: 600;
 }
 
 QPushButton#LogoutBtn {
     background-color: rgba(239, 68, 68, 0.12);
-    color: #FCA5A5;
+    color: @btn_logout_text;
     border: 1px solid rgba(239, 68, 68, 0.30);
     border-radius: 8px;
     padding: 0 14px;
@@ -185,45 +186,45 @@ QPushButton#LogoutBtn {
 }
 
 QPushButton#LogoutBtn:hover {
-    background-color: #DC2626;
-    border-color: #DC2626;
-    color: #FFFFFF;
+    background-color: @btn_logout_hover_bg;
+    border-color: @btn_logout_hover_bg;
+    color: @text_white;
 }
 
 /* ── Page Typography & Cards ────────────────────────────── */
 QLabel#PageTitle {
     font-size: 21px;
     font-weight: 700;
-    color: #0F172A;
+    color: @text_primary;
 }
 
 QLabel#SectionTitle {
     font-size: 14px;
     font-weight: 600;
-    color: #0F172A;
+    color: @text_primary;
 }
 
 QFrame#Card {
-    background-color: #FFFFFF;
-    border: 1px solid #E2E8F0;
+    background-color: @card_bg;
+    border: 1px solid @border;
     border-radius: 10px;
 }
 
 QFrame#SubCard {
-    background-color: #F8FAFC;
-    border: 1px solid #E2E8F0;
+    background-color: @subcard_bg;
+    border: 1px solid @border;
     border-radius: 8px;
 }
 
 QFrame#Divider {
-    background-color: #F1F5F9;
+    background-color: @divider;
     min-height: 1px;
     max-height: 1px;
     border: none;
 }
 
 QFrame#VDivider {
-    background-color: #E2E8F0;
+    background-color: @border;
     min-width: 1px;
     max-width: 1px;
     border: none;
@@ -231,32 +232,32 @@ QFrame#VDivider {
 
 /* ── Modern Tables ──────────────────────────────────────── */
 QTableWidget {
-    background-color: #FFFFFF;
-    color: #0F172A;
-    border: 1px solid #E2E8F0;
+    background-color: @card_bg;
+    color: @text_primary;
+    border: 1px solid @border;
     border-radius: 8px;
     gridline-color: transparent;
-    selection-background-color: #F1F5F9;
-    selection-color: #0F172A;
+    selection-background-color: @divider;
+    selection-color: @text_primary;
     outline: 0;
 }
 
 QTableWidget::item {
-    border-bottom: 1px solid #F1F5F9;
+    border-bottom: 1px solid @divider;
     padding: 0px 12px;
 }
 
 QTableWidget::item:selected {
-    background-color: #F8FAFC;
-    color: #0F172A;
+    background-color: @app_bg;
+    color: @text_primary;
 }
 
 QHeaderView::section {
-    background-color: #F8FAFC;
-    color: #64748B;
+    background-color: @app_bg;
+    color: @text_muted;
     padding: 10px 12px;
     border: none;
-    border-bottom: 1px solid #E2E8F0;
+    border-bottom: 1px solid @border;
     font-weight: 600;
     font-size: 11px;
     text-transform: uppercase;
@@ -264,22 +265,22 @@ QHeaderView::section {
 
 /* ── Inputs & ComboBox ──────────────────────────────────── */
 QLineEdit {
-    background-color: #FFFFFF;
-    color: #0F172A;
-    border: 1px solid #CBD5E1;
+    background-color: @card_bg;
+    color: @text_primary;
+    border: 1px solid @input_border;
     border-radius: 8px;
     padding: 0 12px;
     font-size: 13px;
 }
 
 QLineEdit:focus {
-    border: 1.5px solid #059669;
+    border: 1.5px solid @accent;
 }
 
 QComboBox {
-    background-color: #FFFFFF;
-    color: #0F172A;
-    border: 1px solid #CBD5E1;
+    background-color: @card_bg;
+    color: @text_primary;
+    border: 1px solid @input_border;
     border-radius: 8px;
     padding: 0 12px;
     font-size: 13px;
@@ -287,7 +288,7 @@ QComboBox {
 }
 
 QComboBox:hover, QComboBox:focus {
-    border: 1.5px solid #059669;
+    border: 1.5px solid @accent;
 }
 
 QComboBox::drop-down {
@@ -296,20 +297,20 @@ QComboBox::drop-down {
 }
 
 QComboBox QAbstractItemView {
-    background-color: #FFFFFF;
-    color: #0F172A;
-    border: 1px solid #CBD5E1;
+    background-color: @card_bg;
+    color: @text_primary;
+    border: 1px solid @input_border;
     border-radius: 8px;
-    selection-background-color: #ECFDF5;
-    selection-color: #047857;
+    selection-background-color: @accent_light_bg;
+    selection-color: @accent_dark;
     padding: 4px;
     outline: 0;
 }
 
 /* ── Buttons ────────────────────────────────────────────── */
 QPushButton#PrimaryBtn {
-    background-color: #059669;
-    color: #FFFFFF;
+    background-color: @btn_primary_bg;
+    color: @btn_primary_text;
     border: none;
     border-radius: 8px;
     padding: 0 16px;
@@ -318,17 +319,17 @@ QPushButton#PrimaryBtn {
 }
 
 QPushButton#PrimaryBtn:hover {
-    background-color: #047857;
+    background-color: @btn_primary_hover;
 }
 
 QPushButton#PrimaryBtn:disabled {
-    background-color: #E2E8F0;
-    color: #94A3B8;
+    background-color: @btn_disabled_bg;
+    color: @btn_disabled_text;
 }
 
 QPushButton#SuccessBtn {
-    background-color: #059669;
-    color: #FFFFFF;
+    background-color: @btn_success_bg;
+    color: @btn_success_text;
     border: none;
     border-radius: 7px;
     padding: 0 14px;
@@ -337,12 +338,12 @@ QPushButton#SuccessBtn {
 }
 
 QPushButton#SuccessBtn:hover {
-    background-color: #047857;
+    background-color: @btn_success_hover;
 }
 
 QPushButton#DangerBtn {
-    background-color: #DC2626;
-    color: #FFFFFF;
+    background-color: @btn_danger_bg;
+    color: @btn_danger_text;
     border: none;
     border-radius: 7px;
     padding: 0 14px;
@@ -351,19 +352,19 @@ QPushButton#DangerBtn {
 }
 
 QPushButton#DangerBtn:hover {
-    background-color: #B91C1C;
+    background-color: @btn_danger_hover;
 }
 
 QPushButton#DangerBtn:disabled {
-    background-color: #F1F5F9;
-    color: #94A3B8;
-    border: 1px solid #E2E8F0;
+    background-color: @divider;
+    color: @btn_disabled_text;
+    border: 1px solid @border;
 }
 
 QPushButton#SecondaryBtn {
-    background-color: #FFFFFF;
-    color: #334155;
-    border: 1px solid #CBD5E1;
+    background-color: @btn_secondary_bg;
+    color: @btn_secondary_text;
+    border: 1px solid @btn_secondary_border;
     border-radius: 8px;
     padding: 0 14px;
     font-weight: 600;
@@ -371,15 +372,15 @@ QPushButton#SecondaryBtn {
 }
 
 QPushButton#SecondaryBtn:hover {
-    border-color: #059669;
-    color: #047857;
-    background-color: #F0FDF4;
+    border-color: @accent;
+    color: @accent_dark;
+    background-color: @btn_secondary_hover_bg;
 }
 
 QPushButton#DangerOutlineBtn {
-    background-color: #FFFFFF;
-    color: #DC2626;
-    border: 1px solid #FECACA;
+    background-color: @btn_danger_outline_bg;
+    color: @btn_danger_outline_text;
+    border: 1px solid @btn_danger_outline_border;
     border-radius: 8px;
     padding: 0 14px;
     font-weight: 600;
@@ -387,14 +388,14 @@ QPushButton#DangerOutlineBtn {
 }
 
 QPushButton#DangerOutlineBtn:hover {
-    background-color: #FEF2F2;
-    border-color: #EF4444;
+    background-color: @btn_danger_outline_hover_bg;
+    border-color: @btn_danger_outline_hover_border;
 }
 
 QPushButton#DangerOutlineBtn:disabled {
-    background-color: #F8FAFC;
-    color: #94A3B8;
-    border-color: #E2E8F0;
+    background-color: @app_bg;
+    color: @btn_disabled_text;
+    border-color: @border;
 }
 
 /* ── Slim Scrollbar & StatusBar ─────────────────────────── */
@@ -405,13 +406,13 @@ QScrollBar:vertical {
 }
 
 QScrollBar::handle:vertical {
-    background: #CBD5E1;
+    background: @input_border;
     border-radius: 4px;
     min-height: 24px;
 }
 
 QScrollBar::handle:vertical:hover {
-    background: #94A3B8;
+    background: @btn_disabled_text;
 }
 
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
@@ -419,13 +420,13 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
 }
 
 QStatusBar {
-    background-color: #FFFFFF;
-    color: #64748B;
-    border-top: 1px solid #E2E8F0;
+    background-color: @card_bg;
+    color: @text_muted;
+    border-top: 1px solid @border;
     font-size: 12px;
     padding: 2px 12px;
 }
-"""
+""")
 
 
 # ══════════════════════════════════════════════════════════════
@@ -810,12 +811,14 @@ class DashboardPage(QWidget):
         strip_lay.setContentsMargins(6, 4, 6, 4)
         strip_lay.setSpacing(0)
 
-        self.stat_total = MetricCell("Total Registered PCs", "0", "#0284C7")
-        self.stat_online = MetricCell("Online Computers", "0", "#059669", icon_name="activity", bg_accent="#ECFDF5")
-        self.stat_offline = MetricCell("Offline Computers", "0", "#64748B")
-        self.stat_blocker = MetricCell("Blocked Websites", "0", "#DC2626")
-        self.stat_usb = MetricCell("USB Detection Events", "0", "#D97706")
-        self.stat_session = MetricCell("Server Status", "Active", "#059669", status_dot=True)
+        self.stat_total = MetricCell("Total Registered PCs", "0", THEME["status_info"])
+        self.stat_online = MetricCell(
+            "Online Computers", "0", THEME["status_online"], icon_name="activity", bg_accent=THEME["accent_light_bg"]
+        )
+        self.stat_offline = MetricCell("Offline Computers", "0", THEME["status_offline"])
+        self.stat_blocker = MetricCell("Blocked Websites", "0", THEME["status_danger"])
+        self.stat_usb = MetricCell("USB Detection Events", "0", THEME["status_warning"])
+        self.stat_session = MetricCell("Server Status", "Active", THEME["status_online"], status_dot=True)
 
         cells = (
             self.stat_total,
@@ -841,7 +844,7 @@ class DashboardPage(QWidget):
         card_lay.setContentsMargins(16, 14, 16, 16)
         card_lay.setSpacing(10)
 
-        table_label = QLabel("Workstation Status Overview")
+        table_label = QLabel("Student PC Status Overview")
         table_label.setObjectName("SectionTitle")
         card_lay.addWidget(table_label)
 
@@ -897,7 +900,9 @@ class DashboardPage(QWidget):
                 name_item.setFont(QFont("Segoe UI", 9, QFont.Weight.DemiBold))
             status_item = self.dash_table.item(r_idx, 2)
             if status_item:
-                status_item.setForeground(QColor("#059669") if is_online else QColor("#64748B"))
+                status_item.setForeground(
+                    QColor(THEME["status_online"]) if is_online else QColor(THEME["status_offline"])
+                )
                 status_item.setFont(QFont("Segoe UI", 9, QFont.Weight.DemiBold))
 
         self.stat_total.update_value(str(total))
@@ -964,7 +969,7 @@ class BrowserBlockerPage(QWidget):
         # Row 1: Target Selector and Quick Actions
         top_bar = QHBoxLayout()
         top_bar.setSpacing(10)
-        pc_label = QLabel("Target Workstation:")
+        pc_label = QLabel("Target Student PC:")
         pc_label.setStyleSheet("font-weight:600; color:#334155; font-size:13px;")
 
         self.pc_selector = CleanComboBox()
@@ -978,12 +983,14 @@ class BrowserBlockerPage(QWidget):
         self.btn_block_all.setFixedHeight(38)
         self.btn_block_all.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_block_all.clicked.connect(self._on_block_all_clicked)
+        apply_button_override(self.btn_block_all, "block_all_sites_btn", font_size=12)
 
         self.btn_unblock_all = QPushButton("Unblock All Sites")
         self.btn_unblock_all.setObjectName("SecondaryBtn")
         self.btn_unblock_all.setFixedHeight(38)
         self.btn_unblock_all.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_unblock_all.clicked.connect(self._on_unblock_all_clicked)
+        apply_button_override(self.btn_unblock_all, "unblock_all_sites_btn", font_size=12)
 
         top_bar.addWidget(pc_label)
         top_bar.addWidget(self.pc_selector)
@@ -1000,7 +1007,7 @@ class BrowserBlockerPage(QWidget):
         card_lay.setSpacing(12)
 
         self.lbl_browser_status = QLabel("Web Browsers: Unblocked (ALL)")
-        self.lbl_browser_status.setStyleSheet("font-weight:600; font-size:13px; color:#059669;")
+        self.lbl_browser_status.setStyleSheet(f"font-weight:600; font-size:13px; color:{THEME['status_online']};")
 
         self.btn_toggle_browser = QPushButton("Block All Browsers")
         self.btn_toggle_browser.setObjectName("DangerBtn")
@@ -1008,6 +1015,7 @@ class BrowserBlockerPage(QWidget):
         self.btn_toggle_browser.setMinimumWidth(190)
         self.btn_toggle_browser.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_toggle_browser.clicked.connect(self._on_toggle_full_browser_clicked)
+        apply_button_override(self.btn_toggle_browser, "block_all_browsers_btn", radius=7, font_size=12)
 
         card_lay.addWidget(self.lbl_browser_status)
         card_lay.addStretch()
@@ -1027,6 +1035,7 @@ class BrowserBlockerPage(QWidget):
         add_btn.setFixedHeight(38)
         add_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         add_btn.clicked.connect(self._on_add_custom_domain)
+        apply_button_override(add_btn, "add_site_btn")
 
         custom_row.addWidget(self.custom_input)
         custom_row.addWidget(add_btn)
@@ -1115,14 +1124,16 @@ class BrowserBlockerPage(QWidget):
 
         if is_full_locked:
             self.lbl_browser_status.setText(f"Web Browsers: Blocked ({target_pc})")
-            self.lbl_browser_status.setStyleSheet("font-weight:600; font-size:13px; color:#DC2626;")
+            self.lbl_browser_status.setStyleSheet(f"font-weight:600; font-size:13px; color:{THEME['status_danger']};")
             self.btn_toggle_browser.setText("Unblock All Browsers")
             self.btn_toggle_browser.setObjectName("SuccessBtn")
+            self.btn_toggle_browser.setStyleSheet("")
         else:
             self.lbl_browser_status.setText(f"Web Browsers: Unblocked ({target_pc})")
-            self.lbl_browser_status.setStyleSheet("font-weight:600; font-size:13px; color:#059669;")
+            self.lbl_browser_status.setStyleSheet(f"font-weight:600; font-size:13px; color:{THEME['status_online']};")
             self.btn_toggle_browser.setText("Block All Browsers")
             self.btn_toggle_browser.setObjectName("DangerBtn")
+            apply_button_override(self.btn_toggle_browser, "block_all_browsers_btn", radius=7, font_size=12)
 
         self.btn_toggle_browser.style().unpolish(self.btn_toggle_browser)
         self.btn_toggle_browser.style().polish(self.btn_toggle_browser)
@@ -1153,9 +1164,11 @@ class BrowserBlockerPage(QWidget):
             item_dom = QTableWidgetItem(dom)
             item_dom.setFont(QFont("Segoe UI", 9, QFont.Weight.DemiBold))
             item_pc = QTableWidgetItem(target_str)
-            item_pc.setForeground(QColor("#475569"))
+            item_pc.setForeground(QColor(THEME["text_label"]))
             item_status = QTableWidgetItem(status_str)
-            item_status.setForeground(QColor("#DC2626") if is_blocked else QColor("#059669"))
+            item_status.setForeground(
+                QColor(THEME["status_danger"]) if is_blocked else QColor(THEME["status_online"])
+            )
             item_status.setFont(QFont("Segoe UI", 9, QFont.Weight.DemiBold))
 
             self.sites_table.setItem(row_idx, 0, item_dom)
@@ -1259,6 +1272,7 @@ class PowerPage(QWidget):
         self.btn_shutdown_all.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_shutdown_all.setEnabled(False)
         self.btn_shutdown_all.clicked.connect(self.shutdown_all_cb)
+        apply_button_override(self.btn_shutdown_all, "shutdown_all_btn", radius=7, font_size=12)
         header.addWidget(self.btn_shutdown_all)
         layout.addLayout(header)
 
@@ -1268,7 +1282,7 @@ class PowerPage(QWidget):
         card_lay.setContentsMargins(16, 14, 16, 16)
         card_lay.setSpacing(10)
 
-        sec_lbl = QLabel("Registered Workstations")
+        sec_lbl = QLabel("Registered Student PCs")
         sec_lbl.setObjectName("SectionTitle")
         card_lay.addWidget(sec_lbl)
 
@@ -1311,7 +1325,9 @@ class PowerPage(QWidget):
                     QTableWidgetItem(f"{ram_val:.1f}%"),
                 ]
                 items[0].setFont(QFont("Segoe UI", 9, QFont.Weight.DemiBold))
-                items[2].setForeground(QColor("#059669") if is_online else QColor("#64748B"))
+                items[2].setForeground(
+                    QColor(THEME["status_online"]) if is_online else QColor(THEME["status_offline"])
+                )
                 items[2].setFont(QFont("Segoe UI", 9, QFont.Weight.DemiBold))
                 for col_idx, item in enumerate(items):
                     self.power_table.setItem(row_idx, col_idx, item)
@@ -1363,13 +1379,14 @@ class PendrivePage(QWidget):
 
         top_bar = QHBoxLayout()
         self.lbl_count = QLabel("Total USB Detections: 0")
-        self.lbl_count.setStyleSheet("font-weight:600; font-size:13px; color:#047857;")
+        self.lbl_count.setStyleSheet(f"font-weight:600; font-size:13px; color:{THEME['accent_dark']};")
 
         btn_refresh = QPushButton("Refresh Logs")
         btn_refresh.setObjectName("SecondaryBtn")
         btn_refresh.setFixedHeight(34)
         btn_refresh.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_refresh.clicked.connect(lambda: self.refresh_logs(force=True))
+        apply_button_override(btn_refresh, "refresh_usb_btn", font_size=12)
 
         top_bar.addWidget(self.lbl_count)
         top_bar.addStretch()
@@ -1402,11 +1419,11 @@ class PendrivePage(QWidget):
             action_str = str(data.get("action") or "")
 
             item_time = QTableWidgetItem(time_str)
-            item_time.setForeground(QColor("#64748B"))
+            item_time.setForeground(QColor(THEME["text_muted"]))
             item_pc = QTableWidgetItem(pc_str)
             item_pc.setFont(QFont("Segoe UI", 9, QFont.Weight.DemiBold))
             item_action = QTableWidgetItem(action_str)
-            item_action.setForeground(QColor("#B45309"))
+            item_action.setForeground(QColor(THEME["status_warning_dark"]))
 
             self.usb_table.setItem(row_idx, 0, item_time)
             self.usb_table.setItem(row_idx, 1, item_pc)
@@ -1454,6 +1471,7 @@ class MessagesPage(QWidget):
         send_btn.setFixedHeight(38)
         send_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         send_btn.clicked.connect(self._handle_send)
+        apply_button_override(send_btn, "send_broadcast_btn")
         send_row.addWidget(self.broadcast_input)
         send_row.addWidget(send_btn)
         send_vbox.addLayout(send_row)
@@ -1628,12 +1646,14 @@ class ProfilePage(QWidget):
         self.btn_upload.setFixedHeight(38)
         self.btn_upload.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_upload.clicked.connect(self._on_upload_photo)
+        apply_button_override(self.btn_upload, "upload_photo_btn")
 
         self.btn_remove = QPushButton("Remove Photo")
         self.btn_remove.setObjectName("DangerOutlineBtn")
         self.btn_remove.setFixedHeight(36)
         self.btn_remove.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_remove.clicked.connect(self._on_remove_photo)
+        apply_button_override(self.btn_remove, "remove_photo_btn", font_size=12)
 
         l_lay.addWidget(self.btn_upload)
         l_lay.addWidget(self.btn_remove)
@@ -1742,6 +1762,7 @@ class ProfilePage(QWidget):
         self.btn_save.setMinimumWidth(140)
         self.btn_save.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_save.clicked.connect(self._on_save_profile)
+        apply_button_override(self.btn_save, "save_profile_btn")
         action_row.addWidget(self.btn_save)
         r_lay.addLayout(action_row)
         r_lay.addStretch()
@@ -1755,13 +1776,15 @@ class ProfilePage(QWidget):
         self.status_banner.setText(msg)
         if ok:
             self.status_banner.setStyleSheet(
-                "color:#047857; font-size:12px; font-weight:500;"
-                "background:#ECFDF5; border:1px solid #A7F3D0; border-radius:6px; padding:8px 12px;"
+                f"color:{THEME['accent_dark']}; font-size:12px; font-weight:500;"
+                f"background:{THEME['accent_light_bg']}; border:1px solid {THEME['accent_light_border']};"
+                "border-radius:6px; padding:8px 12px;"
             )
         else:
             self.status_banner.setStyleSheet(
-                "color:#B91C1C; font-size:12px; font-weight:500;"
-                "background:#FEF2F2; border:1px solid #FECACA; border-radius:6px; padding:8px 12px;"
+                f"color:{THEME['alert_error_text']}; font-size:12px; font-weight:500;"
+                f"background:{THEME['alert_error_bg']}; border:1px solid {THEME['alert_error_border']};"
+                "border-radius:6px; padding:8px 12px;"
             )
         self.status_banner.show()
 
@@ -1889,6 +1912,7 @@ class InfoPage(QWidget):
         box_lay.addSpacing(12)
 
         info_items = [
+            ("Software Name", f"{APP_NAME} — Real-Time Lab Supervision & Control"),
             ("Institution", "Hajee Mohammad Danesh Science and Technology University (HSTU)"),
             ("Department", "Computer Science and Engineering (CSE)"),
             ("Software Version", f"v{VERSION}"),
@@ -1958,7 +1982,7 @@ class ServerWindow(QMainWindow):
         self.signals.event.connect(self._on_server_event)
         self.server.set_callback(lambda ev, data: self.signals.event.emit(ev, data or {}))
 
-        self.setWindowTitle(f"HSTU {SERVER_TITLE}")
+        self.setWindowTitle(SERVER_TITLE)
         self.setMinimumSize(1200, 760)
         self.setStyleSheet(APP_STYLE)
         self._logo_path = resource_path(os.path.join("assets", "hstu_lab_logo.png"))
@@ -2007,14 +2031,14 @@ class ServerWindow(QMainWindow):
             )
             brand_mark.setPixmap(pm)
         else:
-            brand_mark = QLabel("H")
+            brand_mark = QLabel("L")
             brand_mark.setObjectName("BrandMark")
             brand_mark.setFixedSize(34, 34)
             brand_mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         brand_text = QVBoxLayout()
         brand_text.setSpacing(1)
-        logo = QLabel("HSTU Lab Monitor")
+        logo = QLabel(APP_NAME)
         logo.setObjectName("SidebarLogo")
         sublogo = QLabel("Admin Console")
         sublogo.setObjectName("SidebarSublogo")
@@ -2038,11 +2062,12 @@ class ServerWindow(QMainWindow):
 
         logout_btn = QPushButton("Exit Dashboard")
         logout_btn.setObjectName("LogoutBtn")
-        logout_btn.setIcon(make_vector_icon("logout", "#FCA5A5", 16))
+        logout_btn.setIcon(make_vector_icon("logout", THEME["btn_logout_text"], 16))
         logout_btn.setIconSize(QSize(16, 16))
         logout_btn.setFixedHeight(40)
         logout_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         logout_btn.clicked.connect(self.close)
+        apply_button_override(logout_btn, "exit_dashboard_btn")
         sidebar_layout.addWidget(logout_btn)
 
         # Right Main Column (TopBar + Pages Stack)

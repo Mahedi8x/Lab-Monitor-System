@@ -1,4 +1,4 @@
-# HSTU Lab Monitor — Student Workstation Agent UI
+# LabGuard — Student PC UI
 
 import os
 import sys
@@ -23,12 +23,13 @@ from PyQt6.QtWidgets import (
 
 from client_backend import LabClient
 from config import CLIENT_TITLE, SERVER_IP, resource_path
+from theme import THEME, apply_button_override, render_qss
 
 
-CLIENT_STYLE = """
+CLIENT_STYLE = render_qss("""
 QWidget#ClientRoot {
-    background-color: #F8FAFC;
-    color: #0F172A;
+    background-color: @app_bg;
+    color: @text_primary;
     font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
     font-size: 13px;
 }
@@ -36,30 +37,30 @@ QWidget#ClientRoot {
 QLabel {
     background-color: transparent;
     border: none;
-    color: #0F172A;
+    color: @text_primary;
 }
 
 QFrame#HeaderBar {
-    background-color: #0B231D;
+    background-color: @client_header_bg;
     border-radius: 10px;
 }
 
 QFrame#Card {
-    background-color: #FFFFFF;
-    border: 1px solid #E2E8F0;
+    background-color: @card_bg;
+    border: 1px solid @border;
     border-radius: 10px;
 }
 
 QLabel#SectionTitle {
     font-size: 13px;
     font-weight: 600;
-    color: #0F172A;
+    color: @text_primary;
 }
 
 QLineEdit {
-    background-color: #FFFFFF;
-    color: #0F172A;
-    border: 1px solid #CBD5E1;
+    background-color: @card_bg;
+    color: @text_primary;
+    border: 1px solid @input_border;
     border-radius: 8px;
     padding: 0 12px;
     font-size: 13px;
@@ -67,13 +68,13 @@ QLineEdit {
 }
 
 QLineEdit:focus {
-    border: 1.5px solid #059669;
+    border: 1.5px solid @accent;
 }
 
 QTextEdit {
-    background-color: #F8FAFC;
-    color: #1E293B;
-    border: 1px solid #E2E8F0;
+    background-color: @app_bg;
+    color: @text_primary;
+    border: 1px solid @border;
     border-radius: 8px;
     padding: 8px 10px;
     font-family: 'Consolas', 'Segoe UI', monospace;
@@ -81,8 +82,8 @@ QTextEdit {
 }
 
 QPushButton {
-    background-color: #059669;
-    color: #FFFFFF;
+    background-color: @btn_primary_bg;
+    color: @btn_primary_text;
     border: none;
     border-radius: 8px;
     padding: 0 18px;
@@ -92,28 +93,29 @@ QPushButton {
 }
 
 QPushButton:hover {
-    background-color: #047857;
+    background-color: @btn_primary_hover;
 }
 
 QPushButton#DisconnectBtn {
-    background-color: #DC2626;
+    background-color: @btn_danger_bg;
+    color: @btn_danger_text;
 }
 
 QPushButton#DisconnectBtn:hover {
-    background-color: #B91C1C;
+    background-color: @btn_danger_hover;
 }
 
 QProgressBar {
     border: none;
     border-radius: 5px;
-    background-color: #E2E8F0;
+    background-color: @progress_bg;
     height: 10px;
     text-align: center;
     color: transparent;
 }
 
 QProgressBar::chunk {
-    background-color: #059669;
+    background-color: @progress_fill;
     border-radius: 5px;
 }
 
@@ -124,7 +126,7 @@ QScrollBar:vertical {
 }
 
 QScrollBar::handle:vertical {
-    background: #CBD5E1;
+    background: @input_border;
     border-radius: 3px;
     min-height: 20px;
 }
@@ -132,7 +134,7 @@ QScrollBar::handle:vertical {
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
     height: 0px;
 }
-"""
+""")
 
 
 class ClientSignals(QObject):
@@ -142,7 +144,7 @@ class ClientSignals(QObject):
 
 
 class ClientUI(QWidget):
-    """Student Agent Graphical User Interface."""
+    """Student PC Graphical User Interface."""
 
     def __init__(self, client_engine):
         super().__init__()
@@ -151,7 +153,7 @@ class ClientUI(QWidget):
         self._build_ui()
 
     def _build_ui(self):
-        self.setWindowTitle(f"HSTU {CLIENT_TITLE}")
+        self.setWindowTitle(CLIENT_TITLE)
         self.setMinimumSize(560, 600)
         self.setStyleSheet(CLIENT_STYLE)
         logo_path = resource_path(os.path.join("assets", "hstu_lab_logo.png"))
@@ -179,19 +181,20 @@ class ClientUI(QWidget):
             )
             mark.setPixmap(pm)
         else:
-            mark = QLabel("H")
+            mark = QLabel("L")
             mark.setFixedSize(36, 36)
             mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
             mark.setStyleSheet(
-                "background-color:#10B981; color:#FFFFFF; border-radius:8px; font-size:16px; font-weight:800;"
+                f"background-color:{THEME['brand_fallback_bg']}; color:{THEME['text_white']};"
+                "border-radius:8px; font-size:16px; font-weight:800;"
             )
 
         title_col = QVBoxLayout()
         title_col.setSpacing(2)
-        title_label = QLabel("Student Workstation Agent")
-        title_label.setStyleSheet("font-size:15px; font-weight:700; color:#FFFFFF;")
-        pc_label = QLabel(f"Workstation: {self.client.pc_name}")
-        pc_label.setStyleSheet("font-size:12px; font-weight:500; color:#A7F3D0;")
+        title_label = QLabel("Student PC")
+        title_label.setStyleSheet(f"font-size:15px; font-weight:700; color:{THEME['text_white']};")
+        pc_label = QLabel(f"PC: {self.client.pc_name}")
+        pc_label.setStyleSheet(f"font-size:12px; font-weight:500; color:{THEME['client_header_subtitle']};")
         title_col.addWidget(title_label)
         title_col.addWidget(pc_label)
 
@@ -223,7 +226,7 @@ class ClientUI(QWidget):
         conn_row = QHBoxLayout()
         conn_row.setSpacing(10)
         ip_lbl = QLabel("Server IP:")
-        ip_lbl.setStyleSheet("color:#475569; font-weight:600; font-size:12px;")
+        ip_lbl.setStyleSheet(f"color:{THEME['text_label']}; font-weight:600; font-size:12px;")
 
         self.ip_input = QLineEdit(SERVER_IP)
         self.ip_input.setPlaceholderText("Enter server IP address")
@@ -232,6 +235,7 @@ class ClientUI(QWidget):
         self.btn_connect.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_connect.setMinimumWidth(110)
         self.btn_connect.clicked.connect(self._toggle_connection)
+        apply_button_override(self.btn_connect, "client_connect_btn")
 
         conn_row.addWidget(ip_lbl)
         conn_row.addWidget(self.ip_input)
@@ -252,9 +256,9 @@ class ClientUI(QWidget):
 
         cpu_row = QHBoxLayout()
         cpu_lbl = QLabel("CPU Utilization")
-        cpu_lbl.setStyleSheet("color:#475569; font-size:12px; font-weight:500;")
+        cpu_lbl.setStyleSheet(f"color:{THEME['text_label']}; font-size:12px; font-weight:500;")
         self.lbl_cpu_val = QLabel("0%")
-        self.lbl_cpu_val.setStyleSheet("color:#0F172A; font-size:12px; font-weight:700;")
+        self.lbl_cpu_val.setStyleSheet(f"color:{THEME['text_primary']}; font-size:12px; font-weight:700;")
         cpu_row.addWidget(cpu_lbl)
         cpu_row.addStretch()
         cpu_row.addWidget(self.lbl_cpu_val)
@@ -267,9 +271,9 @@ class ClientUI(QWidget):
 
         ram_row = QHBoxLayout()
         ram_lbl = QLabel("Memory (RAM) Utilization")
-        ram_lbl.setStyleSheet("color:#475569; font-size:12px; font-weight:500;")
+        ram_lbl.setStyleSheet(f"color:{THEME['text_label']}; font-size:12px; font-weight:500;")
         self.lbl_ram_val = QLabel("0%")
-        self.lbl_ram_val.setStyleSheet("color:#0F172A; font-size:12px; font-weight:700;")
+        self.lbl_ram_val.setStyleSheet(f"color:{THEME['text_primary']}; font-size:12px; font-weight:700;")
         ram_row.addWidget(ram_lbl)
         ram_row.addStretch()
         ram_row.addWidget(self.lbl_ram_val)
@@ -307,6 +311,7 @@ class ClientUI(QWidget):
         send_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         send_btn.setMinimumWidth(90)
         send_btn.clicked.connect(self._send_msg)
+        apply_button_override(send_btn, "client_send_btn")
         send_row.addWidget(self.msg_input)
         send_row.addWidget(send_btn)
 
@@ -345,10 +350,12 @@ class ClientUI(QWidget):
             self.set_status_badge("● Connected", "#6EE7B7", "rgba(16,185,129,0.18)", "rgba(16,185,129,0.45)")
             self.btn_connect.setText("Disconnect")
             self.btn_connect.setObjectName("DisconnectBtn")
+            apply_button_override(self.btn_connect, "client_disconnect_btn")
         else:
             self.set_status_badge("● Disconnected", "#FCA5A5", "rgba(239,68,68,0.16)", "rgba(239,68,68,0.35)")
             self.btn_connect.setText("Connect")
             self.btn_connect.setObjectName("")
+            apply_button_override(self.btn_connect, "client_connect_btn")
         self.btn_connect.setStyle(self.btn_connect.style())
 
     def update_metrics(self, cpu, ram):
@@ -366,7 +373,7 @@ class ClientUI(QWidget):
 
 
 class ClientApp:
-    """Main Client Agent Application Container."""
+    """Main Student PC Application Container."""
 
     def __init__(self):
         self.client_engine = LabClient()
@@ -382,6 +389,7 @@ class ClientApp:
             self.ui.set_status_badge("● Connecting...", "#FCD34D", "rgba(245,158,11,0.18)", "rgba(245,158,11,0.40)")
             self.ui.btn_connect.setText("Cancel")
             self.ui.btn_connect.setObjectName("DisconnectBtn")
+            apply_button_override(self.ui.btn_connect, "client_disconnect_btn")
             self.ui.btn_connect.setStyle(self.ui.btn_connect.style())
             self.ui.log(f"Connecting to {data.get('server')}:{data.get('port')}...")
 

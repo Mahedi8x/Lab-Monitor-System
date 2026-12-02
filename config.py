@@ -1,4 +1,4 @@
-# Shared configuration for HSTU Lab Monitor (Server and Client)
+# Shared configuration for LabGuard (Server and Client)
 
 import json
 import os
@@ -93,9 +93,10 @@ DEFAULT_BLOCKED_SITES = [
     "youtube.com",
 ]
 
-# Window titles and version
-SERVER_TITLE = "Lab Monitor — Admin Dashboard"
-CLIENT_TITLE = "Lab Monitor — Student PC Agent"
+# Application branding, window titles and version
+APP_NAME = "LabGuard"
+SERVER_TITLE = f"{APP_NAME} — Admin Dashboard"
+CLIENT_TITLE = f"{APP_NAME} — Student PC"
 VERSION = "0.3"
 COLOR_ONLINE = "#2ECC71"
 COLOR_OFFLINE = "#E74C3C"

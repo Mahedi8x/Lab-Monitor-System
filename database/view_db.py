@@ -1,5 +1,5 @@
 """
-Quick database viewer for Lab Monitor System.
+Quick database viewer for LabGuard.
 Run:
     python database/view_db.py
 Or view a specific table:
@@ -74,7 +74,7 @@ def main():
         rows = cur.fetchall()
         print_table(f"{target_table} (Latest {len(rows)})", rows)
     else:
-        print("\n=== LAB MONITOR DATABASE SUMMARY ===")
+        print("\n=== LABGUARD DATABASE SUMMARY ===")
         print(f"Database: {DB_CONFIG['database']} | Host: {DB_CONFIG['host']}\n")
         for table in tables:
             cur.execute(f"SELECT * FROM {table} ORDER BY id DESC LIMIT 10")

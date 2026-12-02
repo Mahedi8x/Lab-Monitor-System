@@ -120,6 +120,7 @@ a = Analysis(
         "server_backend",
         "auth",
         "config",
+        "theme",
         "database.schema",
         "mysql.connector.plugins.caching_sha2_password",
         "mysql.connector.plugins.mysql_native_password",
