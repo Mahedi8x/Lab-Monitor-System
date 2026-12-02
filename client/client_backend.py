@@ -1,5 +1,3 @@
-# Client backend: TCP connection, CPU/RAM telemetry, USB watcher, website blocker, and shutdown
-
 import ctypes
 import json
 import os
@@ -42,13 +40,11 @@ WM_CLOSE = 0x0010
 
 
 def _run_hidden(cmd, timeout=10):
-    """Run an OS command without popping up a terminal window on Windows."""
     flags = subprocess.CREATE_NO_WINDOW if (IS_WINDOWS and hasattr(subprocess, "CREATE_NO_WINDOW")) else 0
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, creationflags=flags)
 
 
 class SystemControl:
-    """Executes local OS shutdown when requested by the Lab Admin."""
 
     @staticmethod
     def execute_shutdown(delay_seconds=5):
@@ -74,12 +70,6 @@ class SystemControl:
 
 
 class WebsiteBlocker:
-    """
-    Blocks restricted websites and browsers using 3 layers:
-      1. Hosts file entries + native Windows DNS cache flush
-      2. Chrome/Edge Secure DNS (DoH) disabled via winreg
-      3. Real-time active browser window and process monitor
-    """
 
     BROWSER_PROCESSES = {
         "chrome.exe", "msedge.exe", "opera.exe", "opera_gx.exe",
@@ -169,7 +159,6 @@ class WebsiteBlocker:
                 with open(self.hosts_path, "r", encoding="utf-8", errors="ignore") as f:
                     content = f.read()
 
-                # Remove old blocklist section if present
                 if MARKER_START in content and MARKER_END in content:
                     before = content.split(MARKER_START)[0]
                     after = content.split(MARKER_END)[1]
@@ -203,7 +192,6 @@ class WebsiteBlocker:
                 return True
 
             except PermissionError:
-                # Non-admin mode: skip hosts write silently; Layer 3 still enforces blocking
                 return False
             except Exception as e:
                 print(f"[Blocker Error] {e}")
@@ -211,7 +199,6 @@ class WebsiteBlocker:
 
     @staticmethod
     def _disable_browser_doh():
-        """Disable Chrome & Edge DNS-over-HTTPS via Windows Registry (no PowerShell)."""
         if not IS_WINDOWS:
             return
         try:
@@ -243,7 +230,6 @@ class WebsiteBlocker:
 
     @staticmethod
     def _ensure_system_proxy_off():
-        """Keep global Windows proxy disabled so non-browser apps never lose internet."""
         if not IS_WINDOWS:
             return
         try:
@@ -288,7 +274,6 @@ class WebsiteBlocker:
 
     @classmethod
     def _close_all_browsers(cls):
-        """Close only web browser processes listed in BROWSER_PROCESSES."""
         if not IS_WINDOWS:
             return
         try:
@@ -305,7 +290,6 @@ class WebsiteBlocker:
                     cmdline = proc.info.get("cmdline") or []
                     if any(arg.startswith("--type=") for arg in cmdline):
                         continue
-                    # Ignore Windows hidden Edge background helper
                     if pname == "msedge.exe":
                         joined = " ".join(cmdline).lower()
                         if "--no-startup-window" in joined or "edge_search_indexer" in joined:
@@ -357,7 +341,6 @@ class WebsiteBlocker:
                     if hwnd:
                         proc_name = self._get_process_name(hwnd)
 
-                        # Close domain-linked desktop app if its website is blocked
                         if proc_name in self.DOMAIN_LINKED_APPS:
                             for dom in self.DOMAIN_LINKED_APPS[proc_name]:
                                 if dom in self.blocked_domains:
@@ -365,7 +348,6 @@ class WebsiteBlocker:
                                     self.notify("tab_closed", {"title": proc_name, "domain": dom})
                                     break
 
-                        # Close browser window if active tab matches a blocked domain
                         elif proc_name in self.BROWSER_PROCESSES:
                             raw_title = self._get_window_title(hwnd)
                             page_title = self._clean_title(raw_title)
@@ -381,7 +363,6 @@ class WebsiteBlocker:
 
 
 class LabClient:
-    """TCP socket client for LabGuard Student PC."""
 
     def __init__(self):
         self._sock = None
@@ -426,7 +407,6 @@ class LabClient:
             sock.connect((server_ip, port))
             sock.settimeout(None)
 
-            # Abort if user clicked Cancel while connecting
             if token != self._connect_seq or not self._connecting:
                 sock.close()
                 return

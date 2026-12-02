@@ -1,5 +1,3 @@
-# Admin authentication and profile management (SHA-256 + salt, MySQL)
-
 import hashlib
 import os
 import sys
@@ -14,18 +12,15 @@ PEPPER = "lab_monitor_secret_pepper"
 
 
 def _make_salt():
-    """Generate a random 16-character hex salt."""
     return os.urandom(8).hex()
 
 
 def _hash_password(password, salt=""):
-    """Hash password with salt and pepper using SHA-256."""
     text = password + salt + PEPPER
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _verify_password(plain_password, stored_value):
-    """Check if a plain password matches the stored 'salt$hash' string."""
     if not stored_value or "$" not in stored_value:
         return False
     salt, saved_hash = stored_value.split("$", 1)
@@ -38,7 +33,6 @@ def _connect():
 
 
 def _format_admin(row):
-    """Convert a MySQL admin row into a clean Python dict."""
     avatar = row.get("avatar")
     if isinstance(avatar, (bytearray, memoryview)):
         avatar = bytes(avatar)
@@ -56,7 +50,6 @@ def _format_admin(row):
 
 
 def register_admin(full_name, username, password):
-    """Create a new admin account in MySQL."""
     full_name = full_name.strip()
     username = username.strip().lower()
 
@@ -88,7 +81,6 @@ def register_admin(full_name, username, password):
 
 
 def login_admin(username, password):
-    """Verify admin username and password."""
     username = username.strip().lower()
     if not username or not password.strip():
         return False, "Please enter username and password.", {}
@@ -114,7 +106,6 @@ def login_admin(username, password):
 
 
 def get_admin_profile(admin_id):
-    """Fetch the latest profile record for an admin."""
     if not admin_id:
         return None
     try:
@@ -130,7 +121,6 @@ def get_admin_profile(admin_id):
 
 
 def update_admin_avatar(admin_id, avatar_bytes):
-    """Save or remove the admin profile picture in MySQL."""
     if not admin_id:
         return False, "Admin account not identified."
     try:
@@ -160,7 +150,6 @@ def update_admin_profile(
     current_password="",
     new_password="",
 ):
-    """Update admin profile fields and optionally change the password."""
     if not admin_id:
         return False, "Admin account not identified.", {}
 
@@ -196,7 +185,6 @@ def update_admin_profile(
         ]
         values = [full_name, username, email, designation, department, phone]
 
-        # Only validate and update password if the user entered a new one
         if new_password:
             if len(new_password) < 4:
                 cur.close()
@@ -230,7 +218,6 @@ def update_admin_profile(
 
 
 def admin_count():
-    """Return total number of registered admin accounts."""
     try:
         conn = _connect()
         cur = conn.cursor()

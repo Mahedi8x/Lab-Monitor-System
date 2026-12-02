@@ -1,5 +1,3 @@
-# Creates the MySQL database and tables automatically if they do not exist.
-
 import os
 import sys
 import mysql.connector
@@ -29,7 +27,6 @@ def _add_column_if_missing(cur, table, column, definition, verbose=False):
 
 
 def _migrate_old_tables(cur, verbose=False):
-    """Add any newer columns or unique indexes if an older database already exists."""
     extra_columns = {
         "admins": [
             ("full_name", "VARCHAR(100) NOT NULL DEFAULT ''"),
@@ -97,7 +94,6 @@ def _migrate_old_tables(cur, verbose=False):
 
 
 def ensure_schema(verbose=False):
-    """Create database and all 5 required tables if missing."""
     global _SCHEMA_READY
     if _SCHEMA_READY:
         return True
@@ -199,7 +195,6 @@ def ensure_schema(verbose=False):
 
         _migrate_old_tables(cur, verbose)
 
-        # Backfill existing USB logs from activity_logs if usb_detector is empty
         cur.execute("SELECT COUNT(*) FROM usb_detector")
         usb_count = cur.fetchall()[0][0]
         if usb_count == 0:

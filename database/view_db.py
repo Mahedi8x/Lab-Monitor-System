@@ -1,12 +1,3 @@
-"""
-Quick database viewer for LabGuard.
-Run:
-    python database/view_db.py
-Or view a specific table:
-    python database/view_db.py clients
-    python database/view_db.py activity_logs 20
-"""
-
 import sys
 import os
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -29,7 +20,6 @@ def print_table(title, rows):
         return str(v).replace("\n", " ")
 
     columns = list(rows[0].keys())
-    # Calculate column widths
     widths = {}
     for col in columns:
         max_val = max(len(_fmt(r.get(col))) for r in rows)

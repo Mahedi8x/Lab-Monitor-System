@@ -1,9 +1,3 @@
-"""
-Run this first if you want to create or repair the MySQL database manually:
-
-    python database/setup_db.py
-"""
-
 import os
 import sys
 

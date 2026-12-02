@@ -1,5 +1,3 @@
-# Server backend: MySQL DatabaseManager, BrowserBlockerBackend, and TCP LabServer
-
 import json
 import os
 import socket
@@ -38,7 +36,6 @@ FULL_BROWSER_KEY = "__full_browser__"
 
 
 class DatabaseManager:
-    """Handles all MySQL reads and writes for clients, rules, messages, and logs."""
 
     def __init__(self):
         ensure_schema(verbose=False)
@@ -47,7 +44,6 @@ class DatabaseManager:
         return mysql.connector.connect(**DB_CONFIG)
 
     def _run_write(self, sql, params=()):
-        """Execute an INSERT / UPDATE / DELETE query safely."""
         try:
             conn = self._connect()
             cur = conn.cursor()
@@ -59,7 +55,6 @@ class DatabaseManager:
             print(f"[DB Write Error] {e}")
 
     def _fetch_all(self, sql, params=()):
-        """Execute a SELECT query and return rows as a list of dicts."""
         try:
             conn = self._connect()
             cur = conn.cursor(dictionary=True)
@@ -72,7 +67,6 @@ class DatabaseManager:
             print(f"[DB Read Error] {e}")
             return []
 
-    # Client PC records
     def upsert_client(self, pc_name, ip, cpu, ram, os_info):
         sql = """
             INSERT INTO clients (pc_name, ip, status, cpu_usage, ram_usage, os_info, last_seen)
@@ -111,7 +105,6 @@ class DatabaseManager:
         """
         return self._fetch_all(sql)
 
-    # Messages and activity logs
     def save_msg(self, sender, receiver, text):
         self._run_write(
             "INSERT INTO messages (sender, receiver, message, time) VALUES (%s, %s, %s, NOW())",
@@ -145,7 +138,6 @@ class DatabaseManager:
             (int(limit),),
         )
 
-    # Blocked website rules
     def save_blocked_domain(self, pc_name, domain, is_blocked):
         dom = domain.lower().strip()
         if not dom:
@@ -164,7 +156,6 @@ class DatabaseManager:
                 (pc_name, dom, 1 if is_blocked else 0),
             )
 
-            # A global 'ALL' rule replaces any old per-PC rule for the same domain
             if pc_name == "ALL":
                 cur.execute(
                     "DELETE FROM blocked_websites WHERE LOWER(domain) = %s AND pc_name <> 'ALL'",
@@ -195,7 +186,6 @@ class DatabaseManager:
                 (pc_name,),
             )
 
-        # Specific PC rule overrides the global 'ALL' rule
         blocked_map = {}
         for r in rows:
             dom = r["domain"].lower().strip()
@@ -208,7 +198,6 @@ class DatabaseManager:
 
 
 class BrowserBlockerBackend:
-    """Manages website and full-browser blocking policies and syncs them to clients."""
 
     def __init__(self, db_manager, network_server):
         self.db = db_manager
@@ -311,12 +300,11 @@ class BrowserBlockerBackend:
 
 
 class LabServer:
-    """Multi-threaded TCP socket server for connected student PCs."""
 
     def __init__(self, db_manager=None):
         self.db = db_manager or DatabaseManager()
-        self.clients = {}      # pc_name -> socket
-        self.client_ips = {}   # pc_name -> ip address
+        self.clients = {}
+        self.client_ips = {}
         self._lock = threading.Lock()
         self._send_lock = threading.Lock()
         self._server_sock = None

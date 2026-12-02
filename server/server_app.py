@@ -1,5 +1,3 @@
-# LabGuard — Admin Server Dashboard
-
 import os
 import sys
 from datetime import datetime
@@ -35,10 +33,6 @@ from server_backend import BrowserBlockerBackend, DatabaseManager, LabServer
 from theme import THEME, apply_button_override, render_qss
 
 
-# ══════════════════════════════════════════════════════════════
-# MODERN CLEAN DESIGN SYSTEM (QSS — powered by theme.py)
-# ══════════════════════════════════════════════════════════════
-
 APP_STYLE = render_qss("""
 QMainWindow, QDialog {
     background-color: @app_bg;
@@ -61,7 +55,6 @@ QLabel {
     color: @text_primary;
 }
 
-/* ── Top Header Bar ─────────────────────────────────────── */
 QFrame#TopBar {
     background-color: @topbar_bg;
     border-bottom: 1px solid @border;
@@ -121,7 +114,6 @@ QPushButton#AdminPill:hover {
     color: @accent_dark;
 }
 
-/* ── Left Sidebar ───────────────────────────────────────── */
 QFrame#Sidebar {
     background-color: @sidebar_bg;
     border-right: 1px solid @sidebar_border;
@@ -191,7 +183,6 @@ QPushButton#LogoutBtn:hover {
     color: @text_white;
 }
 
-/* ── Page Typography & Cards ────────────────────────────── */
 QLabel#PageTitle {
     font-size: 21px;
     font-weight: 700;
@@ -230,7 +221,6 @@ QFrame#VDivider {
     border: none;
 }
 
-/* ── Modern Tables ──────────────────────────────────────── */
 QTableWidget {
     background-color: @card_bg;
     color: @text_primary;
@@ -263,7 +253,6 @@ QHeaderView::section {
     text-transform: uppercase;
 }
 
-/* ── Inputs & ComboBox ──────────────────────────────────── */
 QLineEdit {
     background-color: @card_bg;
     color: @text_primary;
@@ -307,7 +296,6 @@ QComboBox QAbstractItemView {
     outline: 0;
 }
 
-/* ── Buttons ────────────────────────────────────────────── */
 QPushButton#PrimaryBtn {
     background-color: @btn_primary_bg;
     color: @btn_primary_text;
@@ -398,7 +386,6 @@ QPushButton#DangerOutlineBtn:disabled {
     border-color: @border;
 }
 
-/* ── Slim Scrollbar & StatusBar ─────────────────────────── */
 QScrollBar:vertical {
     background: transparent;
     width: 8px;
@@ -429,12 +416,7 @@ QStatusBar {
 """)
 
 
-# ══════════════════════════════════════════════════════════════
-# CRISP VECTOR ICON PAINTER
-# ══════════════════════════════════════════════════════════════
-
 def make_vector_icon(name, color_hex="#FFFFFF", size=18):
-    """Draw crisp geometric monochrome vector icons using QPainter."""
     pm = QPixmap(size, size)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
@@ -538,7 +520,6 @@ def make_vector_icon(name, color_hex="#FFFFFF", size=18):
 
 
 class CleanComboBox(QComboBox):
-    """QComboBox with crisp painted downward chevron arrow."""
 
     def paintEvent(self, event):
         super().paintEvent(event)
@@ -557,7 +538,6 @@ class CleanComboBox(QComboBox):
 
 
 def _configure_table(table):
-    """Apply uniform clean modern styling and behavior to any QTableWidget."""
     table.verticalHeader().setVisible(False)
     table.verticalHeader().setDefaultSectionSize(44)
     table.setShowGrid(False)
@@ -571,7 +551,6 @@ def _configure_table(table):
 
 
 def _wrap_cell_button(btn):
-    """Wrap a table cell action button inside a centered padded container."""
     container = QWidget()
     container.setObjectName("CellWrap")
     container.setStyleSheet("QWidget#CellWrap { background: transparent; border: none; }")
@@ -584,12 +563,7 @@ def _wrap_cell_button(btn):
     return container
 
 
-# ══════════════════════════════════════════════════════════════
-# HELPER COMPONENTS, AVATAR & METRIC STRIP
-# ══════════════════════════════════════════════════════════════
-
 def make_circular_avatar(avatar_bytes, size=96, fallback_name="Admin"):
-    """Render a crisp circular QPixmap from image bytes, or clean initial monogram fallback."""
     pm = QPixmap(size, size)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
@@ -641,7 +615,6 @@ def make_circular_avatar(avatar_bytes, size=96, fallback_name="Admin"):
 
 
 def image_file_to_png_bytes(file_path, size=256):
-    """Load an image file, center-crop to square, resize to 256x256, and encode as PNG bytes."""
     img = QImage(file_path)
     if img.isNull():
         return None
@@ -664,7 +637,6 @@ def image_file_to_png_bytes(file_path, size=256):
 
 
 class MetricCell(QWidget):
-    """Single compact metric column inside the single-row Dashboard summary strip."""
 
     def __init__(self, title, value, color="#059669", icon_name=None, bg_accent=None, status_dot=False):
         super().__init__()
@@ -710,7 +682,6 @@ class MetricCell(QWidget):
 
 
 class TopBarWidget(QFrame):
-    """Clean Modern Header Bar."""
 
     profile_clicked = pyqtSignal()
 
@@ -781,12 +752,7 @@ class TopBarWidget(QFrame):
         self.lbl_section.setText(text)
 
 
-# ══════════════════════════════════════════════════════════════
-# PAGE WIDGETS
-# ══════════════════════════════════════════════════════════════
-
 class DashboardPage(QWidget):
-    """Overview Dashboard Page."""
 
     def __init__(self, admin_info=None):
         super().__init__()
@@ -804,7 +770,6 @@ class DashboardPage(QWidget):
         self.title_label.setObjectName("PageTitle")
         layout.addWidget(self.title_label)
 
-        # Single-row horizontal metrics bar (exact theme colors preserved)
         strip_card = QFrame()
         strip_card.setObjectName("Card")
         strip_lay = QHBoxLayout(strip_card)
@@ -913,7 +878,6 @@ class DashboardPage(QWidget):
 
 
 class BrowserBlockerPage(QWidget):
-    """Browser and Website Access Control Page."""
 
     def __init__(self, blocker_backend, db_manager):
         super().__init__()
@@ -939,7 +903,6 @@ class BrowserBlockerPage(QWidget):
         title.setObjectName("PageTitle")
         layout.addWidget(title)
 
-        # Active Connected Computers Card
         active_card = QFrame()
         active_card.setObjectName("Card")
         active_layout = QVBoxLayout(active_card)
@@ -959,14 +922,12 @@ class BrowserBlockerPage(QWidget):
         active_layout.addWidget(self.active_pc_table)
         layout.addWidget(active_card)
 
-        # Policy Control Card
         controls_card = QFrame()
         controls_card.setObjectName("Card")
         group_layout = QVBoxLayout(controls_card)
         group_layout.setContentsMargins(16, 12, 16, 12)
         group_layout.setSpacing(10)
 
-        # Row 1: Target Selector and Quick Actions
         top_bar = QHBoxLayout()
         top_bar.setSpacing(10)
         pc_label = QLabel("Target Student PC:")
@@ -999,7 +960,6 @@ class BrowserBlockerPage(QWidget):
         top_bar.addWidget(self.btn_unblock_all)
         group_layout.addLayout(top_bar)
 
-        # Row 2: Full Browser Lock Banner
         browser_card = QFrame()
         browser_card.setObjectName("SubCard")
         card_lay = QHBoxLayout(browser_card)
@@ -1022,7 +982,6 @@ class BrowserBlockerPage(QWidget):
         card_lay.addWidget(self.btn_toggle_browser)
         group_layout.addWidget(browser_card)
 
-        # Row 3: Add Specific Website
         custom_row = QHBoxLayout()
         custom_row.setSpacing(10)
         self.custom_input = QLineEdit()
@@ -1042,7 +1001,6 @@ class BrowserBlockerPage(QWidget):
         group_layout.addLayout(custom_row)
         layout.addWidget(controls_card)
 
-        # Website Access Control Table Card
         sites_card = QFrame()
         sites_card.setObjectName("Card")
         sites_lay = QVBoxLayout(sites_card)
@@ -1243,7 +1201,6 @@ class BrowserBlockerPage(QWidget):
 
 
 class PowerPage(QWidget):
-    """Remote Power Control Page."""
 
     def __init__(self, shutdown_callback, shutdown_all_callback, refresh_callback):
         super().__init__()
@@ -1353,7 +1310,6 @@ class PowerPage(QWidget):
 
 
 class PendrivePage(QWidget):
-    """USB Security Control Page."""
 
     def __init__(self, db_manager):
         super().__init__()
@@ -1431,7 +1387,6 @@ class PendrivePage(QWidget):
 
 
 class MessagesPage(QWidget):
-    """Messages and Broadcast Announcements Page."""
 
     def __init__(self, broadcast_callback):
         super().__init__()
@@ -1523,7 +1478,6 @@ class MessagesPage(QWidget):
 
 
 class LogsPage(QWidget):
-    """Activity Audit Logs Page."""
 
     def __init__(self):
         super().__init__()
@@ -1579,7 +1533,6 @@ class LogsPage(QWidget):
 
 
 class ProfilePage(QWidget):
-    """Admin Profile Management Page (photo upload and profile editing)."""
 
     profile_updated = pyqtSignal(dict)
 
@@ -1608,7 +1561,6 @@ class ProfilePage(QWidget):
         content_row = QHBoxLayout()
         content_row.setSpacing(16)
 
-        # Left Card: Profile Photo & Summary
         left_card = QFrame()
         left_card.setObjectName("Card")
         left_card.setFixedWidth(290)
@@ -1659,7 +1611,6 @@ class ProfilePage(QWidget):
         l_lay.addWidget(self.btn_remove)
         l_lay.addStretch()
 
-        # Right Card: Editable Details & Password
         right_card = QFrame()
         right_card.setObjectName("Card")
         r_lay = QVBoxLayout(right_card)
@@ -1884,7 +1835,6 @@ class ProfilePage(QWidget):
 
 
 class InfoPage(QWidget):
-    """System Information Page."""
 
     def __init__(self):
         super().__init__()
@@ -1944,16 +1894,11 @@ class InfoPage(QWidget):
         layout.addStretch()
 
 
-# ══════════════════════════════════════════════════════════════
-# MAIN SERVER WINDOW
-# ══════════════════════════════════════════════════════════════
-
 class ServerSignals(QObject):
     event = pyqtSignal(str, dict)
 
 
 class ServerWindow(QMainWindow):
-    """Main Admin Server GUI Window."""
 
     NAV_ITEMS = (
         ("Dashboard", "dashboard"),
@@ -2006,7 +1951,6 @@ class ServerWindow(QMainWindow):
         root_hbox.setContentsMargins(0, 0, 0, 0)
         root_hbox.setSpacing(0)
 
-        # Left Sidebar
         self.sidebar = QFrame()
         self.sidebar.setFixedWidth(236)
         self.sidebar.setObjectName("Sidebar")
@@ -2070,7 +2014,6 @@ class ServerWindow(QMainWindow):
         apply_button_override(logout_btn, "exit_dashboard_btn")
         sidebar_layout.addWidget(logout_btn)
 
-        # Right Main Column (TopBar + Pages Stack)
         right_col = QWidget()
         right_col.setObjectName("CentralCanvas")
         right_vbox = QVBoxLayout(right_col)

@@ -1,5 +1,3 @@
-# LabGuard — Student PC UI
-
 import os
 import sys
 from datetime import datetime
@@ -138,13 +136,11 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
 
 
 class ClientSignals(QObject):
-    """PyQt Signal bridge for thread-safe UI updates on client."""
 
     event = pyqtSignal(str, dict)
 
 
 class ClientUI(QWidget):
-    """Student PC Graphical User Interface."""
 
     def __init__(self, client_engine):
         super().__init__()
@@ -164,7 +160,6 @@ class ClientUI(QWidget):
         layout.setContentsMargins(18, 18, 18, 18)
         layout.setSpacing(14)
 
-        # Header Banner
         header = QFrame()
         header.setObjectName("HeaderBar")
         h_lay = QHBoxLayout(header)
@@ -212,7 +207,6 @@ class ClientUI(QWidget):
         h_lay.addWidget(self.status_label)
         layout.addWidget(header)
 
-        # Connection Card
         conn_card = QFrame()
         conn_card.setObjectName("Card")
         conn_vbox = QVBoxLayout(conn_card)
@@ -243,7 +237,6 @@ class ClientUI(QWidget):
         conn_vbox.addLayout(conn_row)
         layout.addWidget(conn_card)
 
-        # System Telemetry Card
         metrics_card = QFrame()
         metrics_card.setObjectName("Card")
         m_layout = QVBoxLayout(metrics_card)
@@ -286,7 +279,6 @@ class ClientUI(QWidget):
 
         layout.addWidget(metrics_card)
 
-        # Communication & Activity Card
         msg_card = QFrame()
         msg_card.setObjectName("Card")
         msg_layout = QVBoxLayout(msg_card)
@@ -373,7 +365,6 @@ class ClientUI(QWidget):
 
 
 class ClientApp:
-    """Main Student PC Application Container."""
 
     def __init__(self):
         self.client_engine = LabClient()

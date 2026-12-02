@@ -1,5 +1,3 @@
-# LabGuard — Admin Login and Registration Window
-
 import os
 import sys
 
@@ -25,7 +23,6 @@ from theme import THEME, darken_color, get_button_override, render_qss
 
 
 def _make_icon(name, color_hex="#64748B", size=16):
-    """Draw crisp geometric monochrome vector icons using QPainter."""
     pm = QPixmap(size, size)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
@@ -75,12 +72,7 @@ def _make_icon(name, color_hex="#64748B", size=16):
     return QIcon(pm)
 
 
-# ══════════════════════════════════════════════════════════
-#  HELPER WIDGETS
-# ══════════════════════════════════════════════════════════
-
 class ModernInput(QFrame):
-    """Clean bordered input field with vector icon and optional password toggle."""
 
     def __init__(self, placeholder, icon_name="", password=False):
         super().__init__()
@@ -160,7 +152,6 @@ class ModernInput(QFrame):
 
 
 class AcademicFrame(QFrame):
-    """Deep slate-emerald branding panel with rounded left corners."""
 
     def paintEvent(self, e):
         p = QPainter(self)
@@ -176,7 +167,6 @@ class AcademicFrame(QFrame):
 
 
 class LightFrame(QFrame):
-    """Pure white card panel with rounded right corners."""
 
     def paintEvent(self, e):
         p = QPainter(self)
@@ -189,7 +179,6 @@ class LightFrame(QFrame):
 
 
 class ActionButton(QPushButton):
-    """Primary action button."""
 
     def __init__(self, text, override_key=None):
         super().__init__(text)
@@ -224,7 +213,6 @@ class ActionButton(QPushButton):
 
 
 class StatusLabel(QLabel):
-    """Inline error/success banner under form."""
 
     def show_error(self, msg):
         self.setText(msg)
@@ -254,10 +242,6 @@ def _field_label(text):
     )
     return lbl
 
-
-# ══════════════════════════════════════════════════════════
-#  LOGIN PANEL
-# ══════════════════════════════════════════════════════════
 
 class LoginPanel(QWidget):
     switch_to_register = pyqtSignal()
@@ -335,10 +319,6 @@ class LoginPanel(QWidget):
             self.status.show_error(msg)
             self.inp_pass.clear()
 
-
-# ══════════════════════════════════════════════════════════
-#  REGISTER PANEL
-# ══════════════════════════════════════════════════════════
 
 class RegisterPanel(QWidget):
     switch_to_login = pyqtSignal()
@@ -426,10 +406,6 @@ class RegisterPanel(QWidget):
             self.status.show_error(msg)
 
 
-# ══════════════════════════════════════════════════════════
-#  MAIN LOGIN WINDOW
-# ══════════════════════════════════════════════════════════
-
 class LoginWindow(QWidget):
     def __init__(self):
         super().__init__()
@@ -450,7 +426,6 @@ class LoginWindow(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        # LEFT: Academic HSTU Branding Panel
         left = AcademicFrame()
         left.setFixedWidth(330)
         left_lay = QVBoxLayout(left)
@@ -496,7 +471,6 @@ class LoginWindow(QWidget):
         ver.setStyleSheet("color:#64748B; font-size:11px; font-weight:600; background:transparent;")
         left_lay.addWidget(ver)
 
-        # RIGHT: Form Panel
         right = LightFrame()
         right_lay = QVBoxLayout(right)
         right_lay.setContentsMargins(46, 28, 46, 36)
