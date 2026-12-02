@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import (
 
 from auth import login_admin, register_admin
 from config import APP_NAME, VERSION, resource_path
-from theme import BUTTON_OVERRIDES, THEME, darken_color, render_qss
+from theme import THEME, darken_color, get_button_override, render_qss
 
 
 def _make_icon(name, color_hex="#64748B", size=16):
@@ -195,7 +195,7 @@ class ActionButton(QPushButton):
         super().__init__(text)
         self.setFixedHeight(44)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        override = BUTTON_OVERRIDES.get(override_key) if override_key else None
+        override = get_button_override(override_key)
         bg = override or THEME["btn_primary_bg"]
         hover = darken_color(override) if override else THEME["btn_primary_hover"]
         pressed = darken_color(override, 0.72) if override else THEME["btn_primary_pressed"]

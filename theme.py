@@ -172,9 +172,20 @@ def darken_color(color_str, factor=0.82):
     return c
 
 
+def get_button_override(key):
+    """Return a valid override color string, or None if unset / empty / 'none'."""
+    val = BUTTON_OVERRIDES.get(key) if key else None
+    if val is None:
+        return None
+    s = str(val).strip()
+    if not s or s.lower() in ("none", "null", "default"):
+        return None
+    return s
+
+
 def apply_button_override(button, key, radius=8, font_size=13):
     """Apply a single-button color override from BUTTON_OVERRIDES if configured."""
-    color = BUTTON_OVERRIDES.get(key)
+    color = get_button_override(key)
     if not color:
         button.setStyleSheet("")
         return False
